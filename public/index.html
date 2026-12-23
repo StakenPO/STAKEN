@@ -10,6 +10,7 @@
 <link rel="icon" href="/app/icon.png">
 <link rel="preload" href="/fonts/cyrillic.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/latin.woff2" as="font" type="font/woff2" crossorigin>
+<script src="/app/lang.js"></script>
 <link rel="stylesheet" href="/aera.css">
 <style>
 .hero{padding:44px 0 0;position:relative}
@@ -51,7 +52,6 @@
 }
 
 .lead{font-size:clamp(18px,1.5vw,21px);line-height:1.5;max-width:460px}.terms{color:var(--mut);font-size:15px;max-width:430px}.terms b{color:var(--txt);font-weight:600}
-.resume{display:flex;align-items:center;justify-content:center;gap:16px;padding:11px 20px;background:var(--surf2);font-size:15px;text-align:center}.resume[hidden]{display:none}.resume a{color:var(--ice);font-weight:600}
 .price ol{list-style:none;margin:26px 0 32px;flex:1;counter-reset:n}.price ol li{counter-increment:n;display:flex;gap:14px;align-items:baseline}.price ol li:before{content:counter(n);color:var(--ice);font-weight:600;min-width:10px}
 .price{padding:36px 40px}.sec .sub{margin-bottom:44px}
 .inst{display:grid;grid-template-columns:.8fr 1.2fr;gap:56px;align-items:start}.inst ol{list-style:none;counter-reset:i}.inst li{counter-increment:i;display:grid;grid-template-columns:44px 1fr;padding:20px 0;border-top:1px solid var(--line2);font-size:17px;color:var(--soft)}.inst li:first-child{border:0;padding-top:0}.inst li:before{content:counter(i);color:var(--ice);font-weight:600;font-size:22px;line-height:1.2}.inst li b{color:var(--txt);font-weight:600}
@@ -124,11 +124,11 @@ input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:28px
 </style>
 </head>
 <body>
-<div class="resume" id="resume" hidden><span>Вы уже начали получать ключ.</span><a href="/status.html">Продолжить</a></div>
 <header class="nav"><div class="w">
   <a class="logo" href="#top" aria-label="AERA"><svg viewBox="0 0 24 20" fill="none" aria-hidden="true"><ellipse cx="12" cy="10" rx="10" ry="5.6" transform="rotate(-20 12 10)" stroke="currentColor" stroke-width="2"/><circle cx="7.6" cy="15.2" r="4" fill="#9DB2FF" stroke="#121733" stroke-width="1.6"/></svg>AERA</a>
   <nav aria-label="Навигация"><a href="#how">Как работает</a><a href="#calc">Калькулятор</a><a href="#pricing">Цена</a><a href="#install">Установка</a><a href="#faq">Вопросы</a></nav>
-  <a class="btn go" data-reg="nav" href="/status.html">Получить ключ</a>
+  <div class="lng" role="group" aria-label="Язык"><button type="button" data-l="ru">RU</button><button type="button" data-l="en">EN</button></div>
+  <a class="btn go" id="navkey" data-reg="nav" href="/status.html">Получить ключ</a>
 </div></header>
 
 <main id="top">

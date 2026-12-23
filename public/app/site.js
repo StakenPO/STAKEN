@@ -4,7 +4,7 @@
   const E = PPEngine, $ = (i) => document.getElementById(i), usd = PPUI.usd, r2 = E.r2, PAY = 92;
   const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { /* ignore */ } return null; };
   const motion = true;
-  PPI18n.setLang('ru');
+  PPI18n.setLang(self.AeraLang === 'en' ? 'en' : 'ru');
   self.PPLicense = { info: () => ({ lastKey: '' }), describe: () => '' };
 
   /* one panel: box id, starting balance, plan, results so far */
@@ -160,8 +160,8 @@
     store(trial ? 'aera_tid' : 'staken_cid', id);
     return id;
   }
-  /* the visitor may be back after a break */
-  try { if (/^[a-f0-9]{32}$/.test(localStorage.getItem('staken_cid'))) $('resume').hidden = false; } catch (e) { /* ignore */ }
+  /* the visitor may be back after a break: the button in the header leads on */
+  try { if (/^[a-f0-9]{32}$/.test(localStorage.getItem('staken_cid'))) $('navkey').textContent = 'Продолжить'; } catch (e) { /* ignore */ }
   document.querySelectorAll('[data-reg]').forEach((b) => b.addEventListener('click', (e) => {
     e.preventDefault(); const id = gid();
     beacon('/api/click', id);
