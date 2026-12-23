@@ -1,0 +1,219 @@
+/* The panels on this page are the extension's own interface and stake engine, with invented numbers. */
+(function () {
+  'use strict';
+  const E = PPEngine, $ = (i) => document.getElementById(i), usd = PPUI.usd, r2 = E.r2, PAY = 92;
+  const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { /* ignore */ } return null; };
+  const motion = true;
+  PPI18n.setLang('ru');
+  self.PPLicense = { info: () => ({ lastKey: '' }), describe: () => '' };
+
+  /* one panel: box id, starting balance, plan, results so far */
+  function panel(box, bal, plan, results, act) {
+    const st = Object.assign({}, E.DEFAULT_SETTINGS, { winsNeeded: plan[0], slots: plan[1], motion: false, hideId: true });
+    const ui = PPUI.create({ act: act || (() => {}), set() {}, moved() {} }), hosts = document.querySelectorAll('#pocketpilot-host'), host = hosts[hosts.length - 1];
+    host.id = ''; host.style.cssText = 'all:initial;display:block'; $(box).appendChild(host);
+    const css = document.createElement('style');      // window buttons make no sense on a page
+    css.textContent = '.hdr{cursor:default!important}.hdr button{display:none!important}.foot span:first-child,[data-act=ask],[data-act=change]{visibility:hidden}';
+    host.shadowRoot.appendChild(css);
+    if (!act) { host.inert = true; host.style.pointerEvents = 'none'; }
+    const S = { settings: st, session: null, history: [], series: null, pending: null, live: { account: 'REAL', balance: bal, payout: PAY, asset: { name: 'EUR/USD', otc: true }, expiry: 60 }, lic: { ok: true, life: true }, tab: 'trade', info: {}, fields: { amount: true, buy: true, sell: true } };
+    const P = {
+      S, box: $(box), look: () => (S.session ? E.view(S.session, { payout: PAY, liveBalance: null, pending: !!S.pending, maxStakePct: 0 }) : null),
+      draw() { ui.render(S, P.look()); },
+      start() { S.session = Object.assign(E.newSession(st, bal, Date.now(), PAY), { startedAt: Date.now() }); S.pending = null; S.history = [S.session]; S.logOpen = false; },
+      add(win) { const v = P.look(), stake = S.pending ? S.pending.stake : v.stake, d = win ? r2(stake * PAY / 100) : -stake, before = S.pending ? S.pending.before : v.balance; S.pending = null; E.addTrade(S.session, { id: Math.random(), stake, result: win ? 'WIN' : 'LOSS', profit: d, payout: PAY, balanceAfter: r2(before + d), closedAt: Date.now() }); },
+      open(sec, gone) { const v = P.look(); P.draw(); S.pending = { stake: v.stake, before: v.balance, openedAt: Date.now() - (gone || 0) * 1000, expiry: sec, phase: 'open' }; },
+      calm(on) { st.motion = !on; },
+    };
+    if (results != null) { P.start(); for (const x of results) P.add(x === 'W'); }
+    return P;
+  }
+
+  /* first screen: a working panel. Until the visitor touches it, it plays by itself while it is on screen */
+  let touched = false, visible = false, wait = 0;
+  const live = panel('live', 500, [2, 9], 'LW', (a) => {
+    const S = live.S; touched = true;
+    if (a === 'trade') { const v = live.look(); if (!S.pending && v.active && v.stake) live.open(3); }
+    else if (a === 'start' || a === 'end') live.start();
+    else if (a === 'log') S.logOpen = !S.logOpen;
+    else if (a === 'details') S.detailsOpen = !S.detailsOpen;
+    live.draw();
+  });
+
+  /* first screen: the ring around the panel answers the cursor, the main button and every closed trade */
+  const hero = $('hero'), glow = $('glow'), ring = AeraRing($('duo')), sign = (x) => (x < 0 ? '−' : '+') + usd(Math.abs(x));
+  let gx = 0, gy = 0, hx = 0, hy = 0, raf = 0, last = 0;
+  function frame(t) {
+    raf = 0; const k = 1 - Math.pow(0.002, Math.min(50, t - (last || t)) / 1000); last = t;
+    gx += (hx - gx) * k; gy += (hy - gy) * k; glow.style.transform = `translate(${gx.toFixed(1)}px,${gy.toFixed(1)}px)`;
+    ring.draw(t, motion);
+    if (visible && motion && !document.hidden) raf = requestAnimationFrame(frame);
+  }
+  const go = () => { if (!raf) { last = 0; raf = requestAnimationFrame(frame); } };
+  const wake = () => { live.calm(!(motion && visible)); live.draw(); go(); };
+  new IntersectionObserver((e) => { visible = e[0].isIntersecting; wake(); }).observe(hero);
+  document.addEventListener('visibilitychange', go); addEventListener('resize', go);
+  wait = Date.now() + 2400;
+  setInterval(() => {
+    if (document.hidden) return;
+    const S = live.S, now = Date.now();
+    if (S.pending) {
+      if (now - S.pending.openedAt >= S.pending.expiry * 1000) {
+        const win = Math.random() < 0.5; live.add(win); const tr = S.session.trades.at(-1), more = live.look().active; ring.result(win, sign(tr.profit)); go(); wait = now + (more ? 1700 : 4500);
+        if (touched && !more) $('ex').innerHTML = 'Сессия закончена, панель сказала «Стоп». <a href="#pricing">Получить такую же на свой счёт</a>';
+      }
+      live.draw();
+    } else if (!touched && motion && visible && now >= wait) {
+      if (live.look().active) live.open(3); else { live.start(); wait = now + 1600; }
+      live.draw();
+    }
+  }, 40);
+  const mouse = matchMedia('(hover:hover) and (pointer:fine)').matches;
+  if (mouse) {
+    hero.addEventListener('pointermove', (e) => { if (!motion) return; const r = hero.getBoundingClientRect(); hx = e.clientX - r.left; hy = e.clientY - r.top; if (!glow.classList.contains('on')) { gx = hx; gy = hy; glow.classList.add('on'); } ring.aim(hx / r.width * 2 - 1, hy / r.height * 2 - 1); ring.cursor(e.clientX, e.clientY); });
+    hero.addEventListener('pointerleave', () => { ring.aim(0, 0); ring.cursor(null); glow.classList.remove('on'); });
+    const cta = hero.querySelector('[data-reg]'); cta.addEventListener('pointerenter', () => ring.hurry(true)); cta.addEventListener('pointerleave', () => ring.hurry(false));
+    document.querySelectorAll('.price').forEach((el) => {
+      el.addEventListener('pointermove', (e) => { if (!motion) return; const r = el.getBoundingClientRect(); el.classList.add('on'); el.style.setProperty('--px', e.clientX - r.left + 'px'); el.style.setProperty('--py', e.clientY - r.top + 'px'); });
+      el.addEventListener('pointerleave', () => el.classList.remove('on'));
+    });
+  }
+
+  /* one session as a line of balls: real stakes from the engine for $1000, plan "2 wins in 9 trades" */
+  (() => {
+    const N = 9, seq = 'WLLW', s = E.newSession(Object.assign({}, E.DEFAULT_SETTINGS, { winsNeeded: 2, slots: N }), 1000, Date.now(), PAY), V = () => E.view(s, { payout: PAY, liveBalance: null, pending: false, maxStakePct: 0 });
+    const goal = E.worstCase(Object.assign({}, E.DEFAULT_SETTINGS, { winsNeeded: 2, slots: N }), 1000, PAY).profit, tr = [];
+    for (const x of seq) { const v = V(), win = x === 'W', d = win ? r2(v.stake * PAY / 100) : -v.stake; E.addTrade(s, { id: tr.length, stake: v.stake, result: win ? 'WIN' : 'LOSS', profit: d, payout: PAY, balanceAfter: r2(v.balance + d), closedAt: Date.now() }); tr.push({ stake: v.stake, win, pl: V().pl }); }
+    const max = Math.max(...tr.map((x) => x.stake)), T = $('track'), bar = document.createElement('div'), li = [...$('rs').children]; bar.className = 'bar'; T.appendChild(bar);
+    const bd = Array.from({ length: N }, () => { const e = document.createElement('div'); e.className = 'bd'; e.innerHTML = '<i></i><span></span>'; T.appendChild(e); return e; });
+    const num = (text, label, tone) => { $('rb').textContent = text; $('rl').textContent = label; $('rn').className = 'rn ' + (tone || ''); };
+    const time = [2600, seq.length * 1700, 4200], step = (n) => li.forEach((e, i) => { e.classList.toggle('on', i === n); e.style.setProperty('--t', time[n] + 'ms'); });
+    const clear = () => { T.classList.remove('done'); bar.style.width = '0'; bd.forEach((e) => { e.className = 'bd'; e.firstChild.style.removeProperty('--z'); }); };
+    const close = (i) => { bd[i].className = 'bd ' + (tr[i].win ? 'win' : 'loss'); num(sign(tr[i].pl), 'После ' + (i + 1) + '-й сделки', tr[i].pl < 0 ? 'r' : 'g'); };
+    const open = (i) => { bd[i].className = 'bd next'; bd[i].firstChild.style.setProperty('--z', 44 + 48 * tr[i].stake / max + 'px'); bd[i].lastChild.textContent = usd(tr[i].stake); bar.style.width = i / (N - 1) * 88.9 + '%'; num(usd(tr[i].stake), 'Ставка ' + (i + 1)); };
+    const end = () => { step(2); T.classList.add('done'); bd.forEach((e, i) => { if (i >= tr.length) e.className = 'bd off'; }); num(sign(tr.at(-1).pl), 'Цель достигнута. Стоп', 'g'); };
+    const all = () => { clear(); tr.forEach((x, i) => { open(i); close(i); }); };
+    let tok = 0;
+    async function play(from) {
+      const my = ++tok, z = (ms) => new Promise((r) => setTimeout(r, ms));
+      if (!motion) { if (from === 0) { clear(); step(0); num(sign(goal), 'Цель сессии'); } else { all(); if (from === 1) step(1); else end(); } return; }
+      for (let p = from; ; p = (p + 1) % 3) {
+        if (p === 0) { clear(); step(0); num(sign(goal), 'Цель сессии'); await z(time[0]); }
+        else if (p === 1) { clear(); step(1); for (let i = 0; i < tr.length; i++) { open(i); await z(950); if (my !== tok) return; close(i); await z(750); if (my !== tok) return; } }
+        else { if (from === 2 && !bd[0].classList.contains('win')) all(); end(); await z(time[2]); }
+        if (my !== tok) return;
+      }
+    }
+    li.forEach((e, i) => e.firstElementChild.addEventListener('click', () => play(i)));
+    clear(); num(sign(goal), 'Цель сессии');
+    new IntersectionObserver((e) => { if (e[0].isIntersecting) play(motion ? 0 : 2); else tok++; }, { threshold: 0.35 }).observe(T);
+  })();
+
+  /* sections come up when they are reached; whatever is already on screen is left alone */
+  if (motion) {
+    const io = new IntersectionObserver((l) => { for (const e of l) if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }, { threshold: 0.08 });
+    document.querySelectorAll('main .sec h2,.calc>div,.price,.inst>*,.faq details,.final h2,.final p').forEach((el) => { if (el.getBoundingClientRect().top < innerHeight) return; const i = [...el.parentNode.children].indexOf(el); if (el.matches('.price,details')) el.style.setProperty('--dl', i * 0.09 + 's'); el.classList.add('rv'); io.observe(el); });
+  }
+
+  /* calculator: the same formulas the extension uses */
+  let plan = [2, 9], shownGoal = 0, tw = 0, lost = null;
+  const orb = AeraWave($('orb')), out = $('out');
+  if (mouse) { out.addEventListener('pointermove', (e) => orb.cursor(e.clientX, e.clientY)); out.addEventListener('pointerleave', () => orb.cursor(null)); }
+  function roll(to) {                                      // the number runs to its new value
+    const from = shownGoal, t0 = performance.now(); cancelAnimationFrame(tw); shownGoal = to;
+    const st = (t) => { const k = motion ? Math.min(1, Math.max(0, (t - t0) / 350)) : 1; $('og').textContent = '+' + usd(from + (to - from) * (1 - Math.pow(1 - k, 3))); if (k < 1) tw = requestAnimationFrame(st); };
+    st(t0); if (!motion) return; tw = requestAnimationFrame(st);
+  }
+  function calc() {
+    const b = +$('ib').value, k = +$('ir').value, set = Object.assign({}, E.DEFAULT_SETTINGS, { targetMode: 'auto', targetValue: k, winsNeeded: plan[0], slots: plan[1] }), w = E.worstCase(set, b, PAY), ok = !!w && !w.short;
+    for (const i of ['ib', 'ir']) { const e = $(i); e.style.setProperty('--p', (e.value - e.min) / (e.max - e.min) * 100 + '%'); }
+    $('cb').textContent = '$' + b.toLocaleString('en-US'); $('cr').textContent = '$' + Math.round(b * k / 100).toLocaleString('en-US');
+    const f = Math.max(1, Math.round(E.failChance(plan[0], plan[1]) * 100)), bad = ok ? f : -1;
+    if (ok) roll(w.profit); else { cancelAnimationFrame(tw); shownGoal = 0; $('og').textContent = usd(w ? w.minCapital : 0); }
+    $('oh').textContent = ok ? 'Цель сессии' : 'Нужен лимит от'; out.classList.toggle('low', !ok);
+    $('op').textContent = ok ? '+' + (w.profit / b * 100).toFixed(2) + '% к балансу' : '';
+    $('of').textContent = ok ? usd(w.first) : '—'; $('on1').textContent = 'до ' + plan[1]; orb.size(k / 100);
+    $('ow').textContent = ok ? 100 - f : '—';
+    if (bad !== lost) { lost = bad; orb.set(bad); }
+    $('on').textContent = ok ? 'Расчёт при выплате 92% и половине выигранных сделок.' : 'Для этого плана лимит маловат. Увеличьте его или выберите другой план.';
+  }
+  $('ib').addEventListener('input', calc); $('ir').addEventListener('input', calc);
+  $('ip').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; plan = [+b.dataset.w, +b.dataset.n]; for (const x of $('ip').children) x.setAttribute('aria-pressed', x === b); calc(); });
+  calc();
+
+  const st = $('sticky'), onS = () => st.classList.toggle('show', scrollY > 620);
+  addEventListener('scroll', onS, { passive: true }); onS();
+
+  /* where the visitor came from: /?s=ivan. The first tag stays; only the tag and daily counters are sent */
+  const q = new URLSearchParams(location.search), okSrc = (v) => (/^[a-z0-9][a-z0-9_-]{0,31}$/.test(v || '') ? v : '');
+  const came = okSrc((q.get('s') || q.get('utm_source') || '').toLowerCase());
+  let src = okSrc(store('staken_src')); if (!src && came) { src = came; store('staken_src', src); }
+  if (q.has('s')) { q.delete('s'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); }
+  const tag = src ? '.' + src : '', beacon = (u, d) => { try { navigator.sendBeacon(u, d + tag); } catch (e) { /* statistics only */ } };
+  try { if (!sessionStorage.getItem('aera_v')) { sessionStorage.setItem('aera_v', '1'); beacon('/api/hit', 'visit'); } } catch (e) { /* ignore */ }
+
+  /* "get a key" opens our own page with the steps; the registration link is on it (status.js) */
+  function gid(trial) {                                    // one number per visitor: the trial and a later registration share it
+    const old = store('staken_cid'), t = store('aera_tid'), hex = /^[a-f0-9]{32}$/;
+    if (hex.test(old)) return old;
+    const id = hex.test(t) ? t : Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+    store(trial ? 'aera_tid' : 'staken_cid', id);
+    return id;
+  }
+  /* the visitor may be back after a break */
+  try { if (/^[a-f0-9]{32}$/.test(localStorage.getItem('staken_cid'))) $('resume').hidden = false; } catch (e) { /* ignore */ }
+  document.querySelectorAll('[data-reg]').forEach((b) => b.addEventListener('click', (e) => {
+    e.preventDefault(); const id = gid();
+    beacon('/api/click', id);
+    location.href = 'status.html?c=' + id;
+  }));
+  /* trial key: one per visitor, the server gives the same one again */
+  const dlg = $('tr'); let got = '', to = null;
+  function face(title, text, mode, time) {                 // mode: key, over, net, err
+    $('trh').textContent = title; $('trp').textContent = text; $('trt').textContent = time || '5:00'; $('trk').hidden = mode !== 'key'; $('tre').hidden = mode === 'key';
+    $('trb').hidden = mode === 'err'; $('trg').hidden = false; $('tra').hidden = mode !== 'err'; to.set(mode === 'key' ? 0 : -1);
+  }
+  async function take() {
+    const again = !$('tre').hidden && !$('tra').hidden, tra = $('tra');      // pressed "try again": the window stays, the button shows that it works
+    if (again) { tra.disabled = true; tra.textContent = 'Пробуем…'; } else fresh();
+    const r = (await Promise.all([ask(), new Promise((z) => setTimeout(z, again ? 700 : 0))]))[0];
+    if (again) { tra.disabled = false; tra.textContent = 'Попробовать снова'; if (r && r.ok && !r.over) fresh(); }
+    show(r, again);
+  }
+  async function ask() { try { const q = await fetch('/api/trial', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ c: gid(true), s: src }) }); return await q.json().catch(() => ({ error: 'server' })); } catch (e) { return null; } }
+  function fresh() {
+    $('trc').disabled = true; $('trv').textContent = got || 'TR-····-····'; $('trs').textContent = 'Скопировать'; $('trc').classList.remove('ok');
+    face('Ваш пробный ключ', 'Время пойдёт, когда вы вставите ключ в панель на Pocket Option.', 'key');
+  }
+  function show(r, again) {
+    if (r && r.ok && !r.over) {
+      got = r.key; $('trc').disabled = false;
+      if (r.started) $('trp').textContent = 'Ключ уже запущен: оставшееся время видно в панели на Pocket Option.';
+      if ($('trv').textContent === got) return;
+      const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', t0 = performance.now();      // the letters settle one by one
+      const spin = (t) => { const n = Math.floor((t - t0) / 45); $('trv').textContent = [...got].map((c, i) => (i < 3 || c === '-' || i < n ? c : abc[Math.random() * 32 | 0])).join(''); if (n <= got.length) requestAnimationFrame(spin); else $('trv').textContent = got; };
+      requestAnimationFrame(spin);
+    } else if (r && r.over) face('Пробные 5\u00a0минут закончились', 'Дальше нужен полный ключ: бесплатно с депозитом от $100 на новом аккаунте или $67 навсегда.', 'over', '0:00');
+    else if (r && r.error === 'trial_net') face('Пробных ключей больше нет', 'Из вашей сети их уже взяли несколько раз. Вы здесь впервые? Напишите нам, и мы дадим ключ.', 'net');
+    else face(again ? 'Снова не получилось' : 'Не получилось выдать ключ', !r ? 'Нет связи с сайтом. Проверьте интернет и попробуйте снова.' : r.error === 'too_many' ? 'Слишком много попыток. Попробуйте через 10 минут.' : 'Ошибка на нашей стороне. Попробуйте чуть позже или напишите нам, и мы дадим ключ.', 'err');
+  }
+  function openTrial() { if (document.documentElement.classList.contains('phone')) { $('install').scrollIntoView(); return; } if (dlg.open) return; dlg.showModal(); if (!to) to = AeraOrbit($('tro')); take(); }
+  const shut = () => dlg.close();
+  document.querySelectorAll('[data-trial]').forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); openTrial(); }));
+  $('trx').addEventListener('click', shut); $('tra').addEventListener('click', take);
+  dlg.addEventListener('mousedown', (e) => { if (e.target === dlg) { const q = dlg.getBoundingClientRect(); if (e.clientX < q.left || e.clientX > q.right || e.clientY < q.top || e.clientY > q.bottom) shut(); } });
+  dlg.addEventListener('close', () => { if (location.hash === '#trial') history.replaceState(null, '', location.pathname + location.search); });
+  $('trc').addEventListener('click', () => navigator.clipboard.writeText(got).then(() => { $('trs').textContent = 'Скопировано'; $('trc').classList.add('ok'); }, () => {}));
+  const byHash = () => { if (location.hash === '#trial') openTrial(); }; addEventListener('hashchange', byHash);
+
+  /* on a phone the extension cannot be installed: say so instead of downloading an archive */
+  if (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+    document.documentElement.classList.add('phone');
+    const b = document.querySelector('#install [data-dl]'), link = location.origin + '/#install'; b.removeAttribute('download'); b.href = '#install'; b.textContent = 'Отправить ссылку себе';
+    b.parentNode.querySelector('.sub').textContent = 'AERA ставится на компьютер. Ключ можно получить и с телефона.';
+    b.addEventListener('click', (e) => { e.preventDefault(); if (navigator.share) navigator.share({ title: 'AERA', url: link }).catch(() => {}); else navigator.clipboard.writeText(link).then(() => { b.textContent = 'Ссылка скопирована'; }, () => {}); });
+  }
+  document.querySelectorAll('[data-dl][download]').forEach((b) => b.addEventListener('click', () => beacon('/api/hit', 'download')));
+  document.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', () => { const t = b.dataset.copy; navigator.clipboard.writeText(t).then(() => { b.textContent = 'Скопировано'; setTimeout(() => { b.textContent = t; }, 1400); }, () => {}); }));
+  byHash();
+})();

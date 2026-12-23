@@ -1,4 +1,4 @@
-// STAKEN — Cloudflare Worker: приём постбэков Pocket Option, привязка ID аккаунта, выдача ключей, админка.
+// AERA — Cloudflare Worker: приём постбэков Pocket Option, привязка ID аккаунта, выдача ключей, админка.
 // Статика (index.html, status.html, admin.html) отдаётся через binding ASSETS.
 //
 // Схема работы:
@@ -35,6 +35,34 @@ function safeEq(a, b) {
 
 const minDeposit = (env) => Number(env.MIN_DEPOSIT) || 100;
 const now = () => Math.floor(Date.now() / 1000);
+// Метка источника из ссылки вида /?s=ivan
+const SRC_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+const cleanSrc = (v) => { const x = String(v || "").toLowerCase().trim(); return SRC_RE.test(x) ? x : null; };
+
+// ---------- Ограничение частоты по IP ----------
+// Сам IP не хранится: только хеш и счётчик, старые записи удаляются
+async function ipKey(env, req, kind) {
+  let ip = req.headers.get("cf-connecting-ip");
+  if (!ip) return null;                                   // в Cloudflare заголовок есть всегда
+  if (ip.includes(":")) ip = ip.split(":").slice(0, 4).join(":"); // IPv6: вся подсеть /64
+  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip + "|" + (env.ADMIN_TOKEN || "")));
+  return kind + ":" + [...new Uint8Array(h)].slice(0, 12).map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+async function hit(env, k, secs) {
+  if (!k) return 0;
+  const t = now();
+  const r = await env.DB.prepare(
+    `INSERT INTO limits(k,n,t) VALUES(?1,1,?2)
+     ON CONFLICT(k) DO UPDATE SET n=CASE WHEN t<=?2-?3 THEN 1 ELSE n+1 END, t=CASE WHEN t<=?2-?3 THEN ?2 ELSE t END RETURNING n`
+  ).bind(k, t, secs).all();
+  if (Math.random() < 0.02) await env.DB.prepare("DELETE FROM limits WHERE t<?1").bind(t - 86400).run();
+  return r.results[0].n;
+}
+async function readJson(req) {
+  const t = await req.text();
+  let v = null; try { v = JSON.parse(t); } catch (e) { /* пустой объект */ }
+  return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+}
 const getRow = (env, id) => env.DB.prepare("SELECT * FROM clicks WHERE click_id=?1").bind(id).first();
 
 // ---------- Лицензии: общие функции ----------
@@ -112,12 +140,21 @@ function ensureSchema(env) {
         env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_regs_click ON regs(click_id)`),
         env.DB.prepare(`CREATE TABLE IF NOT EXISTS activations(
           key TEXT, device TEXT, first_at INTEGER, last_at INTEGER, PRIMARY KEY(key, device))`),
+        env.DB.prepare(`CREATE TABLE IF NOT EXISTS limits(k TEXT PRIMARY KEY, n INTEGER, t INTEGER)`),
+        env.DB.prepare(`CREATE TABLE IF NOT EXISTS trials(id TEXT PRIMARY KEY, used INTEGER DEFAULT 0, first_at INTEGER)`),
+        env.DB.prepare(`CREATE TABLE IF NOT EXISTS trial_keys(
+          key TEXT PRIMARY KEY, cid TEXT UNIQUE, created_at INTEGER, net TEXT, src TEXT, device TEXT, started_at INTEGER)`),
+        env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_trial_net ON trial_keys(net, created_at)`),
+        env.DB.prepare(`CREATE TABLE IF NOT EXISTS sources(src TEXT PRIMARY KEY, title TEXT, created_at INTEGER)`),
+        env.DB.prepare(`CREATE TABLE IF NOT EXISTS hits(
+          day INTEGER, src TEXT, visits INTEGER DEFAULT 0, downloads INTEGER DEFAULT 0, PRIMARY KEY(day, src))`),
       ]);
       // Если таблица clicks создана старой версией Worker, добавляем новые столбцы
       const info = await env.DB.prepare("PRAGMA table_info(clicks)").all();
       const have = new Set((info.results || []).map((r) => r.name));
       if (!have.has("uid")) await env.DB.prepare("ALTER TABLE clicks ADD COLUMN uid TEXT").run();
       if (!have.has("bind_n")) await env.DB.prepare("ALTER TABLE clicks ADD COLUMN bind_n INTEGER DEFAULT 0").run();
+      if (!have.has("src")) await env.DB.prepare("ALTER TABLE clicks ADD COLUMN src TEXT").run();
       // Лицензии: столбцы в keys и таблица устройств
       const kinfo = await env.DB.prepare("PRAGMA table_info(keys)").all();
       const khave = new Set((kinfo.results || []).map((r) => r.name));
@@ -142,11 +179,15 @@ function ensureSchema(env) {
 }
 
 // ---------- Ключи ----------
+// Тот же формат, что проверяет расширение: PP + 16 букв или цифр (дефисы и пробелы не важны)
+const SQL_NORM = "REPLACE(REPLACE(UPPER(key),'-',''),' ','')";
+const SQL_VALID = `LENGTH(${SQL_NORM})=18 AND ${SQL_NORM} LIKE 'PP%' AND ${SQL_NORM} NOT GLOB '*[^A-Z0-9]*'`;
+
 // Атомарно забираем свободный ключ из пула
 async function claimKey(env, claimedBy, note) {
   const r = await env.DB.prepare(
     `UPDATE keys SET claimed_by=?1, claimed_at=?2, note=?3
-     WHERE key=(SELECT key FROM keys WHERE claimed_by IS NULL ORDER BY added_at, key LIMIT 1)
+     WHERE key=(SELECT key FROM keys WHERE claimed_by IS NULL AND COALESCE(revoked,0)=0 AND ${SQL_VALID} ORDER BY added_at, key LIMIT 1)
      RETURNING key`
   ).bind(claimedBy, now(), note).all();
   return r.results && r.results[0] ? r.results[0].key : null;
@@ -264,16 +305,47 @@ async function handleStatus(url, env) {
   return json(publicView(await tryIssue(env, c), minDeposit(env)));
 }
 
+// ---------- Нажатие «Зарегистрироваться» ----------
+// Тело: click_id или click_id.метка. Первая метка клиента не перезаписывается
+async function handleClick(req, env) {
+  if (req.method !== "POST") return json({ ok: false, error: "method" }, 405);
+  const [id, tag] = (await req.text()).slice(0, 80).toLowerCase().trim().split(".");
+  if (!HEX32.test(id)) return json({ ok: false, error: "bad_id" }, 400);
+  if ((await hit(env, await ipKey(env, req, "click"), 600)) > 60) return json({ ok: false, error: "too_many" }, 429);
+  await env.DB.prepare(
+    `INSERT INTO clicks(click_id,created_at,bind_n,src) VALUES(?1,?2,0,?3)
+     ON CONFLICT(click_id) DO UPDATE SET src=COALESCE(src,?3)`
+  ).bind(id, now(), cleanSrc(tag)).run();
+  return json({ ok: true });
+}
+
+// ---------- Заходы и скачивания по меткам ----------
+// Только счётчики по дням: ни IP, ни других данных о посетителе здесь нет
+async function handleHit(req, env) {
+  if (req.method !== "POST") return json({ ok: false, error: "method" }, 405);
+  const [kind, tag] = (await req.text()).slice(0, 60).toLowerCase().trim().split(".");
+  if (kind !== "visit" && kind !== "download") return json({ ok: false, error: "bad_kind" }, 400);
+  if ((await hit(env, await ipKey(env, req, "hit"), 600)) > 60) return json({ ok: false, error: "too_many" }, 429);
+  const v = kind === "visit" ? 1 : 0;
+  await env.DB.prepare(
+    `INSERT INTO hits(day,src,visits,downloads) VALUES(?1,?2,?3,?4)
+     ON CONFLICT(day,src) DO UPDATE SET visits=visits+?3, downloads=downloads+?4`
+  ).bind(Math.floor(now() / 86400), cleanSrc(tag) || "", v, 1 - v).run();
+  return json({ ok: true });
+}
+
 // ---------- Клиент вводит ID своего аккаунта ----------
 // Вводить можно любой аккаунт, зарегистрированный с этим click_id, и менять ID до выдачи ключа.
 // Нельзя взять аккаунт, закреплённый за другим click_id.
 async function handleBind(req, env) {
   if (req.method !== "POST") return json({ ok: false, error: "method" }, 405);
-  const body = await req.json().catch(() => ({}));
+  const body = await readJson(req);
   const c = String(body.c || "").toLowerCase().trim();
   const uid = String(body.uid || "").replace(/\D/g, "");
   if (!HEX32.test(c)) return json({ ok: false, error: "bad_id" }, 400);
   if (!UID_RE.test(uid)) return json({ ok: false, error: "bad_uid" }, 400);
+  // Лимит на click_id обходится созданием новых click_id, поэтому есть ещё лимит на IP
+  if ((await hit(env, await ipKey(env, req, "bind"), 3600)) > 20) return json({ ok: false, error: "too_many" }, 429);
 
   await env.DB.prepare("INSERT OR IGNORE INTO clicks(click_id,created_at,bind_n) VALUES(?1,?2,0)").bind(c, now()).run();
   const me = await getRow(env, c);
@@ -304,18 +376,27 @@ async function licenseAuth(env, rawKey, device, create) {
   if (!DEV_RE.test(device)) return { status: 400, body: { ok: false, error: "bad_device" } };
   if (!env.LICENSE_PRIVATE_JWK) return { status: 500, body: { ok: false, error: "not_configured" } };
 
-  let row = await env.DB.prepare("SELECT * FROM keys WHERE REPLACE(REPLACE(UPPER(key),'-',''),' ','')=?1 LIMIT 1")
-    .bind(norm).first();
+  let row = (await env.DB.prepare("SELECT * FROM keys WHERE key=?1").bind(fmtKey(norm)).first())
+    || (await env.DB.prepare(`SELECT * FROM keys WHERE ${SQL_NORM}=?1 LIMIT 1`).bind(norm).first());
   if (!row) return { status: 404, body: { ok: false, error: "invalid_key" } };
   if (row.revoked) return { status: 403, body: { ok: false, error: "revoked" } };
 
   const t = Date.now();
   const days = row.days == null ? autoDays(env) : row.days;
+  const limit = { status: 403, body: { ok: false, error: "device_limit", max: maxDevices(env) } };
+  if (row.activated_at != null && row.until && row.until <= t) return { status: 403, body: { ok: false, error: "expired" } };
   const act = await env.DB.prepare("SELECT 1 AS x FROM activations WHERE key=?1 AND device=?2").bind(row.key, device).first();
   if (!act) {
     if (!create) return { status: 403, body: { ok: false, error: "unknown_device" } };
-    const c = await env.DB.prepare("SELECT COUNT(*) AS n FROM activations WHERE key=?1").bind(row.key).first();
-    if (c && c.n >= maxDevices(env)) return { status: 403, body: { ok: false, error: "device_limit", max: maxDevices(env) } };
+    // Проверка лимита и запись одним запросом: два одновременных запроса не займут одно и то же место
+    const ins = await env.DB.prepare(
+      `INSERT INTO activations(key,device,first_at,last_at)
+       SELECT ?1,?2,?3,?3 WHERE (SELECT COUNT(*) FROM activations WHERE key=?1) < ?4
+       ON CONFLICT(key,device) DO UPDATE SET last_at=?3 RETURNING key`
+    ).bind(row.key, device, t, maxDevices(env)).all();
+    if (!ins.results || !ins.results[0]) return limit;
+  } else {
+    await env.DB.prepare("UPDATE activations SET last_at=?1 WHERE key=?2 AND device=?3").bind(t, row.key, device).run();
   }
 
   // Срок отсчитывается с первой активации. Если на устройстве уже есть другой действующий ключ, время складывается
@@ -334,22 +415,89 @@ async function licenseAuth(env, rawKey, device, create) {
   const life = !row.until;
   if (!life && row.until <= t) return { status: 403, body: { ok: false, error: "expired" } };
 
-  await env.DB.prepare(
-    `INSERT INTO activations(key,device,first_at,last_at) VALUES(?1,?2,?3,?3)
-     ON CONFLICT(key,device) DO UPDATE SET last_at=?3`
-  ).bind(row.key, device, t).run();
-
   const payload = { v: 1, d: device, life, until: life ? 0 : row.until, iat: t, exp: t + ttlMs(env) };
   const token = await signToken(env, payload);
   return { status: 200, body: { ok: true, token, life, until: payload.until, days } };
 }
 
+// ---------- Пробные 5 минут ----------
+// Ключ TR-XXXX-XXXX человек берёт на сайте: один на браузер, не больше TRIALS_PER_NET на сеть за 30 дней.
+// Минуты считает сервер. id: номер установки расширения и метка в хранилище сайта Pocket Option (она переживает
+// переустановку), поэтому новая установка продолжает старый счёт, а второй ключ тому же человеку минут не добавит.
+const TRIAL_MS = 5 * 60000;
+const TRIAL_RE = /^TR[A-Z0-9]{8}$/;
+const trialsPerNet = (env) => Math.max(1, parseInt(env.TRIALS_PER_NET, 10) || 5);
+
+async function trialView(env, cid) {
+  const r = await env.DB.prepare(
+    "SELECT k.key AS key, k.started_at AS started, COALESCE((SELECT used FROM trials t WHERE t.id=k.device),0) AS used FROM trial_keys k WHERE k.cid=?1"
+  ).bind(cid).first();
+  return r ? { ok: true, key: r.key, started: !!r.started, over: r.used >= TRIAL_MS } : null;
+}
+
+// Кнопка «Попробовать» на сайте. c: номер посетителя (тот же, с которым он потом пойдёт регистрироваться)
+async function handleTrialKey(req, env) {
+  if (req.method !== "POST") return json({ ok: false, error: "method" }, 405);
+  if (req.headers.get("sec-fetch-site") === "cross-site") return json({ ok: false, error: "origin" }, 403);
+  const body = await readJson(req), cid = String(body.c || "").toLowerCase();
+  if (!HEX32.test(cid)) return json({ ok: false, error: "bad_id" }, 400);
+  if ((await hit(env, await ipKey(env, req, "trial"), 600)) > 40) return json({ ok: false, error: "too_many" }, 429);
+  const have = await trialView(env, cid);
+  if (have) return json(have);
+  const net = await ipKey(env, req, "net"), t = now();
+  for (let i = 0; i < 4; i++) {
+    const b = crypto.getRandomValues(new Uint8Array(8)), c = [...b].map((x) => KEY_ALPHABET[x % 32]).join("");
+    // Проверка лимита и запись одним запросом
+    await env.DB.prepare(
+      `INSERT INTO trial_keys(key,cid,created_at,net,src) SELECT ?1,?2,?3,?4,?5
+       WHERE ?4 IS NULL OR (SELECT COUNT(*) FROM trial_keys WHERE net=?4 AND created_at>?3-2592000) < ?6
+       ON CONFLICT DO NOTHING`
+    ).bind(`TR-${c.slice(0, 4)}-${c.slice(4)}`, cid, t, net, cleanSrc(body.s), trialsPerNet(env)).run();
+    const made = await trialView(env, cid);
+    if (made) return json(made);
+  }
+  return json({ ok: false, error: "trial_net" }, 403);
+}
+
+// Запрос расширения: с ключом (человек его ввёл) или без (продолжить уже начатый счёт)
+async function handleTrial(env, req, body) {
+  const ids = [...new Set((Array.isArray(body.ids) ? body.ids : []).slice(0, 2).map((x) => String(x).toLowerCase()))].filter((x) => DEV_RE.test(x));
+  if (!ids.length) return { status: 400, body: { ok: false, error: "bad_device" } };
+  const used = Math.min(Math.max(Math.round(Number(body.used)) || 0, 0), TRIAL_MS), t = now();
+  const marks = (from) => ids.map((_, i) => `?${i + from}`).join(",");
+  if (body.key) {
+    if ((await hit(env, await ipKey(env, req, "tkey"), 600)) > 30) return { status: 429, body: { ok: false, error: "too_many" } };
+    const n = normKey(body.key);
+    if (!TRIAL_RE.test(n)) return { status: 400, body: { ok: false, error: "bad_key" } };
+    const key = `TR-${n.slice(2, 6)}-${n.slice(6)}`;
+    const got = await env.DB.prepare(
+      `UPDATE trial_keys SET device=COALESCE(device,?2), started_at=COALESCE(started_at,?3)
+       WHERE key=?1 AND (device IS NULL OR device IN (${marks(4)})) RETURNING key`
+    ).bind(key, ids[0], t, ...ids).all();
+    if (!got.results[0]) {
+      const real = await env.DB.prepare("SELECT 1 AS x FROM trial_keys WHERE key=?1").bind(key).first();
+      return { status: 403, body: { ok: false, error: real ? "trial_taken" : "invalid_key" } };
+    }
+  }
+  const old = await env.DB.prepare(`SELECT MAX(used) AS used, COUNT(*) AS n FROM trials WHERE id IN (${marks(1)})`).bind(...ids).first();
+  if (!old.n && !body.key) return { status: 403, body: { ok: false, error: "need_key" } };
+  const max = Math.max(used, old.used || 0);
+  for (const id of ids) {
+    await env.DB.prepare("INSERT INTO trials(id,used,first_at) VALUES(?1,?2,?3) ON CONFLICT(id) DO UPDATE SET used=MAX(used,?2)").bind(id, max, t).run();
+  }
+  return { status: 200, body: { ok: true, used: max, limit: TRIAL_MS } };
+}
+
 async function handleLicense(req, url, env) {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return jsonL({ ok: false, error: "method" }, 405);
+  if (url.pathname === "/api/license/trial") {
+    const r = await handleTrial(env, req, await readJson(req));
+    return jsonL(r.body, r.status);
+  }
   const create = url.pathname === "/api/license/activate";
   if (!create && url.pathname !== "/api/license/check") return jsonL({ ok: false, error: "not_found" }, 404);
-  const body = await req.json().catch(() => ({}));
+  const body = await readJson(req);
   const r = await licenseAuth(env, body.key, String(body.device || "").toLowerCase(), create);
   return jsonL(r.body, r.status);
 }
@@ -363,13 +511,17 @@ async function poolTargets(env, body) {
     if (body.invalid && !body.all) list = list.filter((k) => !KEY_RE.test(normKey(k)));
     return list;
   }
-  return [...new Set((body.keys || []).map(String))].slice(0, 5000);
+  return [...new Set((Array.isArray(body.keys) ? body.keys : []).map(String))].slice(0, 5000);
 }
 
 async function handleAdmin(req, url, env) {
   if (!env.ADMIN_TOKEN) return json({ error: "ADMIN_TOKEN not set" }, 500);
   const auth = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-  if (!safeEq(auth, env.ADMIN_TOKEN)) return json({ error: "unauthorized" }, 401);
+  // 10 неверных токенов за 15 минут: этот IP ждёт (даже с верным токеном, иначе перебор не остановить)
+  const lk = await ipKey(env, req, "admin");
+  const fails = lk ? await env.DB.prepare("SELECT n,t FROM limits WHERE k=?1").bind(lk).first() : null;
+  if (fails && fails.n >= 10 && fails.t > now() - 900) return json({ error: "too_many" }, 429);
+  if (!safeEq(auth, env.ADMIN_TOKEN)) { if (auth) await hit(env, lk, 900); return json({ error: "unauthorized" }, 401); }
   const path = url.pathname.replace("/api/admin/", "");
 
   if (path === "overview" && req.method === "GET") {
@@ -381,29 +533,114 @@ async function handleAdmin(req, url, env) {
               (SELECT COUNT(*) FROM clicks WHERE key IS NOT NULL) AS issued,
               (SELECT COUNT(*) FROM activations) AS activations`
     ).first();
-    const clicks = await env.DB.prepare(
-      `SELECT c.click_id AS click_id,
-              (SELECT MIN(reg_at) FROM regs r WHERE r.click_id=c.click_id) AS reg_at,
-              (SELECT MIN(ftd_at) FROM regs r WHERE r.click_id=c.click_id) AS ftd_at,
-              (SELECT group_concat(trader_id, ', ') FROM regs r WHERE r.click_id=c.click_id) AS trader_id,
-              c.uid AS uid,
-              (SELECT MAX(dep) FROM regs r WHERE r.click_id=c.click_id) AS dep,
-              c.key AS key
-       FROM clicks c
-       ORDER BY COALESCE((SELECT MAX(COALESCE(ftd_at,reg_at)) FROM regs r WHERE r.click_id=c.click_id), c.created_at) DESC
-       LIMIT 100`
-    ).all();
-    const keys = await env.DB.prepare(
-      `SELECT k.key AS key, k.claimed_by AS claimed_by, k.claimed_at AS claimed_at, k.note AS note,
-              k.days AS days, k.until AS until, k.revoked AS revoked, k.activated_at AS activated_at,
-              (SELECT COUNT(*) FROM activations a WHERE a.key=k.key) AS devs
-       FROM keys k WHERE k.claimed_by IS NOT NULL ORDER BY k.claimed_at DESC LIMIT 500`
-    ).all();
-    const events = await env.DB.prepare("SELECT * FROM events ORDER BY ts DESC LIMIT 40").all();
+    const day = now() - 30 * 86400;
+    const funnel = await env.DB.prepare(
+      `SELECT (SELECT COUNT(*) FROM clicks WHERE uid IS NOT NULL) AS bound,
+              (SELECT COUNT(*) FROM clicks WHERE created_at>=?1) AS clicks30,
+              (SELECT COUNT(*) FROM clicks c WHERE c.key IS NULL AND EXISTS(SELECT 1 FROM regs r WHERE r.click_id=c.click_id AND r.ftd_at IS NOT NULL)) AS stuck,
+              (SELECT COUNT(*) FROM keys WHERE claimed_by IS NOT NULL AND COALESCE(revoked,0)=0 AND until>?2*1000 AND until<=(?2+7*86400)*1000) AS soon,
+              (SELECT COUNT(*) FROM regs WHERE reg_at>=?1) AS regs30,
+              (SELECT COUNT(*) FROM regs WHERE ftd_at>=?1) AS ftds30,
+              (SELECT COALESCE(SUM(dep),0) FROM regs WHERE ftd_at>=?1) AS dep30,
+              (SELECT COUNT(*) FROM keys WHERE activated_at>=?1*1000) AS act30,
+              (SELECT COUNT(*) FROM activations WHERE last_at>=(?2-86400)*1000) AS online24,
+              (SELECT COUNT(*) FROM keys WHERE claimed_by IS NOT NULL AND activated_at IS NULL AND COALESCE(revoked,0)=0) AS idle`
+    ).bind(day, now()).first();
+    // Пробные ключи за 30 дней: взяли, запустили, досидели 5 минут, потом получили полный ключ (по регистрации или на том же устройстве)
+    const trial = await env.DB.prepare(
+      `SELECT COUNT(*) AS taken, COUNT(k.started_at) AS started,
+              COALESCE(SUM(EXISTS(SELECT 1 FROM trials t WHERE t.id=k.device AND t.used>=?2)),0) AS over,
+              COALESCE(SUM(k.started_at IS NOT NULL AND (EXISTS(SELECT 1 FROM clicks c WHERE c.click_id=k.cid AND c.key IS NOT NULL)
+                OR EXISTS(SELECT 1 FROM activations a WHERE a.device=k.device))),0) AS got
+       FROM trial_keys k WHERE k.created_at>=?1`
+    ).bind(day, TRIAL_MS).first();
+    const lastEvent = await env.DB.prepare("SELECT MAX(ts) AS ts FROM events").first();
     return json({
-      min: minDeposit(env), maxDevices: maxDevices(env), autoDays: autoDays(env), signing: !!env.LICENSE_PRIVATE_JWK,
-      stats, clicks: clicks.results, keys: keys.results, events: events.results,
+      min: minDeposit(env), maxDevices: maxDevices(env), autoDays: autoDays(env), ttlHours: ttlMs(env) / 3600000,
+      signing: !!env.LICENSE_PRIVATE_JWK, postbacks: !!env.PB_TOKEN, lastEvent: lastEvent && lastEvent.ts, stats, funnel, trial, trialsPerNet: trialsPerNet(env),
     });
+  }
+
+  if (req.method === "GET" && (path === "keys" || path === "clicks" || path === "events")) {
+    const sp = url.searchParams;
+    const limit = Math.min(Math.max(parseInt(sp.get("limit"), 10) || 50, 1), 500);
+    const offset = Math.max(parseInt(sp.get("offset"), 10) || 0, 0);
+    const raw = (sp.get("q") || "").trim().slice(0, 100).replace(/^@/, "");
+    const like = "%" + raw.replace(/[\\%_]/g, "\\$&") + "%";
+    const st = sp.get("state") || "";
+    const page = async (from, where, args, cols, order) => {
+      const w = where.length ? " WHERE " + where.join(" AND ") : "";
+      const n = await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${from}${w}`).bind(...args).first();
+      const rows = await env.DB.prepare(`SELECT ${cols} FROM ${from}${w} ORDER BY ${order} LIMIT ${limit} OFFSET ${offset}`).bind(...args).all();
+      return { matched: n.n, items: rows.results };
+    };
+
+    if (path === "keys") {
+      const where = ["k.claimed_by IS NOT NULL"], args = [];
+      if (raw) {
+        args.push(like, "%" + (normKey(raw) || "-") + "%");
+        where.push("(k.note LIKE ?1 ESCAPE '\\' OR k.claimed_by LIKE ?1 ESCAPE '\\' OR REPLACE(k.key,'-','') LIKE ?2 OR c.uid LIKE ?1 ESCAPE '\\' OR EXISTS(SELECT 1 FROM regs r WHERE r.click_id=k.claimed_by AND r.trader_id LIKE ?1 ESCAPE '\\'))");
+      }
+      const t = Date.now();
+      const S = {
+        blocked: "k.revoked=1",
+        new: "COALESCE(k.revoked,0)=0 AND k.activated_at IS NULL",
+        expired: `COALESCE(k.revoked,0)=0 AND k.activated_at IS NOT NULL AND k.until>0 AND k.until<=${t}`,
+        active: `COALESCE(k.revoked,0)=0 AND k.activated_at IS NOT NULL AND (COALESCE(k.until,0)=0 OR k.until>${t})`,
+        soon: `COALESCE(k.revoked,0)=0 AND k.until>${t} AND k.until<=${t + 7 * DAY_MS}`,
+      };
+      if (Object.hasOwn(S, st)) where.push(S[st]);
+      const r = await page("keys k LEFT JOIN clicks c ON c.click_id=k.claimed_by", where, args,
+        `k.key AS key, k.claimed_by AS claimed_by, k.claimed_at AS claimed_at, k.note AS note, k.days AS days, k.until AS until,
+         k.revoked AS revoked, k.activated_at AS activated_at,
+         COALESCE(c.uid,(SELECT group_concat(trader_id, ', ') FROM regs r WHERE r.click_id=k.claimed_by)) AS uid,
+         (SELECT COUNT(*) FROM activations a WHERE a.key=k.key) AS devs,
+         (SELECT MAX(last_at) FROM activations a WHERE a.key=k.key) AS seen`, "k.claimed_at DESC, k.key");
+      const total = await env.DB.prepare("SELECT COUNT(*) AS n FROM keys WHERE claimed_by IS NOT NULL").first();
+      return json({ total: total.n, ...r });
+    }
+
+    if (path === "clicks") {
+      const where = [], args = [];
+      if (raw) {
+        args.push(like);
+        where.push("(c.click_id LIKE ?1 ESCAPE '\\' OR c.uid LIKE ?1 ESCAPE '\\' OR c.key LIKE ?1 ESCAPE '\\' OR EXISTS(SELECT 1 FROM regs r WHERE r.click_id=c.click_id AND r.trader_id LIKE ?1 ESCAPE '\\'))");
+      }
+      const has = (x) => `EXISTS(SELECT 1 FROM regs r WHERE r.click_id=c.click_id${x})`;
+      const S = { nodep: `c.key IS NULL AND ${has("")} AND NOT ${has(" AND r.ftd_at IS NOT NULL")}`, stuck: `c.key IS NULL AND ${has(" AND r.ftd_at IS NOT NULL")}`, key: "c.key IS NOT NULL" };
+      if (Object.hasOwn(S, st)) where.push(S[st]);
+      return json(await page("clicks c", where, args,
+        `c.click_id AS click_id, c.created_at AS created_at, c.uid AS uid, c.key AS key, c.src AS src,
+         (SELECT MIN(reg_at) FROM regs r WHERE r.click_id=c.click_id) AS reg_at,
+         (SELECT MIN(ftd_at) FROM regs r WHERE r.click_id=c.click_id) AS ftd_at,
+         (SELECT group_concat(trader_id, ', ') FROM regs r WHERE r.click_id=c.click_id) AS trader_id,
+         (SELECT MAX(dep) FROM regs r WHERE r.click_id=c.click_id) AS dep`,
+        "COALESCE((SELECT MAX(COALESCE(ftd_at,reg_at)) FROM regs r WHERE r.click_id=c.click_id), c.created_at) DESC, c.click_id"));
+    }
+
+    const where = raw ? ["(click_id LIKE ?1 ESCAPE '\\' OR trader_id LIKE ?1 ESCAPE '\\' OR result LIKE ?1 ESCAPE '\\')"] : [];
+    return json(await page("events", where, raw ? [like] : [], "*", "ts DESC"));
+  }
+
+  if (path === "sources" && req.method === "GET") {
+    // Люди, пришедшие за период, и чем это закончилось к сегодняшнему дню. days=0: за всё время
+    const days = Math.min(Math.max(parseInt(url.searchParams.get("days"), 10) || 0, 0), 3650);
+    const from = days ? now() - days * 86400 : 0;
+    const got = await env.DB.prepare(
+      `SELECT COALESCE(c.src,'') AS src, COUNT(DISTINCT c.click_id) AS clicks, COUNT(r.trader_id) AS regs, COUNT(r.ftd_at) AS ftds,
+              COALESCE(SUM(r.dep),0) AS dep, COUNT(DISTINCT c.key) AS keys
+       FROM clicks c LEFT JOIN regs r ON r.click_id=c.click_id WHERE COALESCE(c.created_at,0)>=?1 GROUP BY 1`
+    ).bind(from).all();
+    const hits = await env.DB.prepare("SELECT src, SUM(visits) AS visits, SUM(downloads) AS downloads FROM hits WHERE day>=?1 GROUP BY src").bind(Math.floor(from / 86400)).all();
+    const tr = await env.DB.prepare("SELECT COALESCE(src,'') AS src, COUNT(*) AS trials FROM trial_keys WHERE created_at>=?1 GROUP BY 1").bind(from).all();
+    const own = await env.DB.prepare("SELECT src,title,created_at FROM sources").all();
+    const m = new Map(), row = (k) => { if (!m.has(k)) m.set(k, { src: k, title: null, saved: false, visits: 0, downloads: 0, trials: 0, clicks: 0, regs: 0, ftds: 0, dep: 0, keys: 0 }); return m.get(k); };
+    for (const x of own.results) Object.assign(row(x.src), { title: x.title, saved: true });
+    for (const x of hits.results) Object.assign(row(x.src), { visits: x.visits, downloads: x.downloads });
+    for (const x of tr.results) Object.assign(row(x.src), x);
+    for (const x of got.results) Object.assign(row(x.src), x);
+    const items = [...m.values()].sort((a, b) => b.ftds - a.ftds || b.regs - a.regs || b.clicks - a.clicks || b.visits - a.visits || (a.src < b.src ? -1 : 1));
+    return json({ total: items.length, items: items.slice(0, 300) });
   }
 
   if (path === "pool" && req.method === "GET") {
@@ -429,12 +666,25 @@ async function handleAdmin(req, url, env) {
   }
 
   if (req.method !== "POST") return json({ error: "method" }, 405);
-  const body = await req.json().catch(() => ({}));
+  const body = await readJson(req);
+
+  if (path === "sources/add") {
+    const src = cleanSrc(body.src), title = String(body.title || "").trim().slice(0, 60);
+    if (!src) return json({ ok: false, error: "bad_src" }, 400);
+    const made = await env.DB.prepare("INSERT OR IGNORE INTO sources(src,title,created_at) VALUES(?1,?2,?3) RETURNING src").bind(src, title || src, now()).all();
+    return made.results[0] ? json({ ok: true, src }) : json({ ok: false, error: "src_exists" }, 409);
+  }
+
+  if (path === "sources/delete") {
+    // Убирает метку из списка. Собранная статистика остаётся
+    await env.DB.prepare("DELETE FROM sources WHERE src=?1").bind(String(body.src || "")).run();
+    return json({ ok: true });
+  }
 
   if (path === "keys/add") {
     // Добавить готовые ключи в пул. days: на сколько дней ключ (0 = навсегда); не указано = как у автоключей
     const days = parseDays(body.days);
-    const list = [...new Set((body.keys || []).map((k) => String(k).trim()).filter((k) => k.length >= 3 && k.length <= 500).map(canonKey))].slice(0, 2000);
+    const list = [...new Set((Array.isArray(body.keys) ? body.keys : []).map((k) => String(k).trim()).filter((k) => k.length >= 3 && k.length <= 500).map(canonKey))].slice(0, 2000);
     const stmts = [];
     for (let i = 0; i < list.length; i += 30) {
       const chunk = list.slice(i, i + 30);
@@ -465,13 +715,17 @@ async function handleAdmin(req, url, env) {
     await env.DB.prepare("INSERT OR IGNORE INTO clicks(click_id,created_at) VALUES(?1,?2)").bind(id, now()).run();
     const c = await getRow(env, id);
     if (c && c.key) return json({ ok: true, key: c.key, already: true });
-    const key = (await claimKey(env, id, "manual-grant")) || (await createKey(env, id, "manual-grant", autoDays(env)));
-    await env.DB.prepare("UPDATE clicks SET key=?1 WHERE click_id=?2").bind(key, id).run();
-    return json({ ok: true, key });
+    const prev = await env.DB.prepare("SELECT key FROM keys WHERE claimed_by=?1 LIMIT 1").bind(id).first();
+    const key = prev ? prev.key : (await claimKey(env, id, "manual-grant")) || (await createKey(env, id, "manual-grant", autoDays(env)));
+    const upd = await env.DB.prepare("UPDATE clicks SET key=?1 WHERE click_id=?2 AND key IS NULL RETURNING key").bind(key, id).all();
+    if (upd.results && upd.results[0]) return json({ ok: true, key });
+    const again = await getRow(env, id);
+    if (again.key !== key) await releaseKey(env, key);
+    return json({ ok: true, key: again.key, already: true });
   }
 
   if (path === "keys/revoke") {
-    // Заблокировать или разблокировать ключ. Расширение узнает об этом при ближайшей проверке (до 6 часов онлайн)
+    // Заблокировать или разблокировать ключ. Расширение узнает об этом при ближайшей проверке (около 5 минут)
     const key = String(body.key || "");
     const r = await env.DB.prepare("UPDATE keys SET revoked=?1 WHERE key=?2 RETURNING key").bind(body.revoked ? 1 : 0, key).all();
     return json({ ok: !!(r.results && r.results[0]) });
@@ -576,16 +830,20 @@ export default {
     const url = new URL(req.url);
     const p = url.pathname;
     try {
-      if (p === "/pb" || p === "/api/status" || p === "/api/bind" || p.startsWith("/api/admin/") || p.startsWith("/api/license/")) {
+      if (p === "/pb" || p === "/api/click" || p === "/api/hit" || p === "/api/trial" || p === "/api/status" || p === "/api/bind" || p.startsWith("/api/admin/") || p.startsWith("/api/license/")) {
         await ensureSchema(env);
         if (p.startsWith("/api/license/")) return await handleLicense(req, url, env);
         if (p === "/pb") return await handlePostback(url, env);
+        if (p === "/api/click") return await handleClick(req, env);
+        if (p === "/api/hit") return await handleHit(req, env);
+        if (p === "/api/trial") return await handleTrialKey(req, env);
         if (p === "/api/status") return await handleStatus(url, env);
         if (p === "/api/bind") return await handleBind(req, env);
         return await handleAdmin(req, url, env);
       }
     } catch (e) {
-      return json({ error: "server_error", detail: String((e && e.message) || e) }, 500);
+      console.error(p, (e && e.stack) || e);               // подробности только в журнале Cloudflare
+      return json({ error: "server_error" }, 500);
     }
     return env.ASSETS.fetch(req);
   },
