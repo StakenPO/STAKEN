@@ -29,22 +29,23 @@
     return P;
   }
 
+  const stg = $('stg'), chart = AeraChart($('scv')); let clock = Date.now();
   /* first screen: a working panel. Until the visitor touches it, it plays by itself while it is on screen */
   let touched = false, visible = false, wait = 0;
   const once = {}, count = (k) => { if (!once[k]) { once[k] = 1; beacon('/api/hit', k); } };      // how many visitors tried the panel and finished a session
-  const say = (t) => { $('ex').textContent = t; }, fin = (t, s) => { $('fin').hidden = !t; live.host.className = t ? 'done' : ''; if (t) { $('fint').textContent = t; $('fins').textContent = s; say(''); live.S.logOpen = false; live.draw(); } };
-  const live = panel('live', 1000, [2, 9], null, (a) => {
+  const say = (t) => { $('ex').textContent = t; }, fin = (t, s) => { $('fin').hidden = !t; live.host.className = t ? 'done' : ''; if (t) { $('fint').textContent = t; $('fins').textContent = s; say(''); live.S.logOpen = false; live.draw(); if (stg.open) setTimeout(() => stg.scrollTo({ top: stg.scrollHeight, behavior: 'smooth' }), 60); } else stg.scrollTop = 0; };
+  const live = panel('live', 1000, [2, 9], null, (a, d) => {
     const S = live.S;
     if (!touched && a === 'trade' && S.pending) return;      // the panel was showing itself a trade: it ends first
     touched = true;
-    if (a === 'trade') { const v = live.look(); if (!S.pending && v.active && v.stake) { live.host.className = ''; say(''); count('demo'); live.open(3); } }
-    else if (a === 'start' || a === 'end') { fin(''); live.start(); }
+    if (a === 'trade') { const v = live.look(); if (!S.pending && v.active && v.stake) { live.host.className = ''; say(''); count('demo'); live.open(stg.open ? 5 : 3); if (stg.open) chart.open(d.side, 5, usd(S.pending.stake)); } }
+    else if (a === 'start' || a === 'end') { fin(''); chart.reset(); live.start(); }
     else if (a === 'log') S.logOpen = !S.logOpen;
     else if (a === 'details') S.detailsOpen = !S.detailsOpen;
     live.draw();
   });
 
-  live.S.settings.targetMode = 'auto'; live.S.settings.targetValue = 50;      // half of an invented $1000
+  live.S.live.account = 'DEMO'; live.S.settings.targetMode = 'auto'; live.S.settings.targetValue = 50;      // half of an invented $1000
   live.start(); live.add(false); live.add(true);
 
   /* first screen: the ring around the panel answers the cursor, the main button and every closed trade */
@@ -54,7 +55,7 @@
     raf = 0; const k = 1 - Math.pow(0.002, Math.min(50, t - (last || t)) / 1000); last = t;
     gx += (hx - gx) * k; gy += (hy - gy) * k; glow.style.transform = `translate(${gx.toFixed(1)}px,${gy.toFixed(1)}px)`;
     ring.draw(t, motion);
-    if (visible && motion && !document.hidden) raf = requestAnimationFrame(frame);
+    if (visible && motion && !document.hidden && !stg.open) raf = requestAnimationFrame(frame);
   }
   const go = () => { if (!raf) { last = 0; raf = requestAnimationFrame(frame); } };
   const wake = () => { live.calm(!(motion && visible)); live.draw(); go(); };
@@ -62,11 +63,12 @@
   document.addEventListener('visibilitychange', go); addEventListener('resize', go);
   wait = Date.now() + 2400;
   setInterval(() => {
+    const S = live.S, now = Date.now(), gone = now - clock; clock = now;
     if (document.hidden) return;
-    const S = live.S, now = Date.now();
+    if (stg.open || chart.busy()) chart.tick(gone);
     if (S.pending) {
       if (now - S.pending.openedAt >= S.pending.expiry * 1000) {
-        const win = Math.random() < 0.5; live.add(win); const tr = S.session.trades.at(-1), more = live.look().active; ring.result(win, sign(tr.profit)); go(); wait = now + (more ? 1700 : 4500);
+        const win = chart.busy() ? chart.close() : Math.random() < 0.5; live.add(win); const tr = S.session.trades.at(-1), more = live.look().active; chart.label(sign(tr.profit)); bal(); if (!stg.open) { ring.result(win, sign(tr.profit)); go(); } wait = now + (more ? 1700 : 4500);
         if (touched && !more) { count('finish'); const won = live.look().status === 'won'; setTimeout(() => { if (!live.look().active) { if (won) fin('Цель достигнута. Стоп.', 'Следующую сессию пройдите на своём счёте. Одна сессия бесплатно.'); else fin('План исчерпан. Стоп.', 'Так тоже бывает. Панель останавливает вас на лимите, который вы задали сами.'); } }, 1500); }
       }
       live.draw();
@@ -77,9 +79,28 @@
   }, 40);
   /* the main button hands the panel over: a fresh session, and the panel comes into view */
   function tryHere() {
-    touched = true; fin(''); live.start(); live.draw(); live.host.className = 'call'; say('Нажмите «Купить» или «Продать». Счёт учебный.');
-    const r = $('live').getBoundingClientRect(); if (r.top < 60 || r.top + 480 > innerHeight) $('duo').scrollIntoView({ behavior: 'smooth', block: innerHeight > 700 ? 'center' : 'start' });
+    touched = true; fin(''); chart.reset(); live.start(); live.draw(); live.host.className = 'call'; say('Цена пойдёт вверх или вниз за 5 секунд?'); bal();
+    if (!stg.open) rise();
   }
+  function bal() { const v = live.look(); if (v) $('sbal').textContent = usd(v.balance); }
+  /* the panel flies from its place on the first screen to the chart and back */
+  const box = $('live'), seat = $('seat');
+  function size() {      // as large as the window allows
+    const h = innerHeight, w = innerWidth, wide = w > 1000, sc = Math.max(170, Math.min(300, h - 530));
+    seat.style.setProperty('--z', wide ? Math.max(0.8, Math.min(1.16, (h - 48) / 545)).toFixed(3) : Math.max(0.78, Math.min(1, (w - 20) / 342, (h - 30 - sc) / 470)).toFixed(3)); stg.style.setProperty('--sc', sc + 'px');
+  }
+  const fly = (el, from, ms) => { const to = el.getBoundingClientRect(); if (!to.width || !from.width) return; el.animate([{ transformOrigin: '0 0', transform: `translate(${from.left - to.left}px,${from.top - to.top}px) scale(${from.width / to.width})` }, { transformOrigin: '0 0', transform: 'none' }], { duration: ms, easing: 'cubic-bezier(.2,.9,.25,1)' }); };
+  function rise() {
+    const from = box.getBoundingClientRect(); size(); $('duo').classList.add('been'); document.documentElement.classList.add('play-on');
+    seat.append(box, $('fin')); $('sc').append($('ex')); stg.showModal(); stg.focus({ preventScroll: true }); stg.scrollTop = 0; chart.show(true); fly(seat, from, 750);
+  }
+  stg.addEventListener('close', () => {
+    const from = seatRect; seatRect = null; chart.show(false); document.documentElement.classList.remove('play-on'); $('duo').append(box); $('duo').after($('ex'), $('fin')); say(''); live.host.className = $('fin').hidden ? '' : 'done'; live.draw(); go();
+    if (from) fly(box, from, 600);
+  });
+  let seatRect = null; const leave = () => { seatRect = box.getBoundingClientRect(); stg.close(); };
+  $('stx').addEventListener('click', leave); stg.addEventListener('cancel', (e) => { e.preventDefault(); leave(); });
+  stg.addEventListener('mousedown', (e) => { if (e.target === stg) leave(); }); addEventListener('resize', () => { if (stg.open) size(); });
   $('demo').addEventListener('click', tryHere); $('again').addEventListener('click', tryHere);
   const mouse = matchMedia('(hover:hover) and (pointer:fine)').matches;
   if (mouse) {
@@ -154,7 +175,7 @@
   $('ip').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; plan = [+b.dataset.w, +b.dataset.n]; for (const x of $('ip').children) x.setAttribute('aria-pressed', x === b); calc(); });
   calc();
 
-  const st = $('sticky'), onS = () => st.classList.toggle('show', scrollY > 620);
+  const st = $('sticky'), prc = $('pricing'), onS = () => { const r = prc.getBoundingClientRect(); st.classList.toggle('show', scrollY > 620 && !(r.top < innerHeight * 0.6 && r.bottom > innerHeight * 0.4)); };      // not over the prices it leads to
   addEventListener('scroll', onS, { passive: true }); onS();
 
   /* where the visitor came from: /?s=ivan. The first tag stays; only the tag and daily counters are sent */
@@ -174,11 +195,16 @@
     return id;
   }
   /* the visitor may be back after a break: the button in the header leads on */
-  try { if (/^[a-f0-9]{32}$/.test(localStorage.getItem('staken_cid'))) $('navkey').textContent = 'Продолжить'; } catch (e) { /* ignore */ }
+  try { if (/^[a-f0-9]{32}$/.test(localStorage.getItem('staken_cid'))) { const n = $('navkey'); n.textContent = 'Продолжить'; n.removeAttribute('data-price'); n.dataset.reg = 'nav'; n.href = '/status.html'; } } catch (e) { /* ignore */ }
   document.querySelectorAll('[data-reg]').forEach((b) => b.addEventListener('click', (e) => {
     e.preventDefault(); const id = gid();
     beacon('/api/click', id);
     location.href = 'status.html?c=' + id;
+  }));
+  /* a plain "get a key" shows both ways to get it; the cards answer even when they are already on screen */
+  document.querySelectorAll('[data-price]').forEach((b) => b.addEventListener('click', (e) => {
+    e.preventDefault(); if (stg.open) stg.close();
+    setTimeout(() => { $('pricing').scrollIntoView({ behavior: 'smooth' }); setTimeout(() => document.querySelectorAll('.price').forEach((x, i) => x.animate([{ translate: '0 0' }, { translate: '0 -12px' }, { translate: '0 0' }], { duration: 650, delay: i * 130, easing: 'ease-in-out' })), 500); }, 30);
   }));
   /* trial key: one per visitor, the server gives the same one again */
   const dlg = $('tr'); let got = '', to = null;
