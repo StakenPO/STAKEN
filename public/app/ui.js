@@ -1,7 +1,7 @@
 /* AERA – panel UI (Shadow DOM so the site's CSS can't touch it). */
 (function (root) {
   'use strict';
-  const VERSION = '1.9.2';
+  const VERSION = '1.10.0';
   const BRAND = 'AERA';
   let sub = null, adj = false;      // open settings page; plan controls open
 
@@ -36,10 +36,8 @@
 
   /* free trial */
   .trial{padding:0 18px 6px}
-  .trial .tb{height:2px;background:var(--line);overflow:hidden}.trial .tb i{display:block;height:100%;background:var(--txt2)}
   .trial .trl{display:flex;align-items:center;gap:7px;margin-top:6px;font-size:12px;color:var(--mut)}.trial .trl b{color:var(--txt)}
   .trial .tl2{margin-left:auto;background:none;border:0;color:var(--txt);font-weight:600;cursor:pointer;text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:3px}
-  .trial.low .tb i{background:var(--red)}.trial.low .trl b{color:var(--red)}
 
   /* the stage */
   .body{padding:0 18px 16px;display:flex;flex-direction:column;gap:12px;max-height:calc(100vh - 170px);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none}
@@ -56,7 +54,6 @@
   .kv div{display:flex;justify-content:space-between;gap:8px;padding:8px 0;font-size:13px;color:var(--mut);border-bottom:1px solid var(--line)}
   .kv b{color:var(--txt);font-weight:500}
 
-  .fc{display:flex;flex-direction:column}.fc .row{border:0}
   /* preset list */
   .pbtn{display:flex;align-items:center;gap:8px;width:100%;height:44px;padding:0;border:0;border-block:1px solid var(--line2);background:none;cursor:pointer;text-align:left}
   .pbtn b{font-weight:600}.pbtn span{color:var(--mut);font-size:13px;flex:1;text-align:right}.pbtn svg{width:14px;height:14px;fill:none;stroke:var(--mut);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .18s}
@@ -81,6 +78,8 @@
   .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .btn{height:54px;border-radius:16px;border:0;font-size:16px;font-weight:600;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.35)}
   .btn.buy{background:var(--grn);color:var(--ink)}.btn.sell{background:var(--red);color:var(--ink)}
+  .btn small{display:block;font-size:11.5px;font-weight:500;opacity:.75;line-height:1.2}
+  .cardbox canvas{display:block;width:100%;border-radius:18px}
   .btn:hover{filter:brightness(1.1)}.btn[disabled]{background:var(--c2);color:var(--mut2);cursor:default;filter:none;box-shadow:none}
   .sec{height:40px;border-radius:13px;border:0;background:var(--c2);color:var(--txt);cursor:pointer;width:100%;padding:0 12px;font-weight:500}
   .sec:hover{background:var(--c3)}
@@ -132,7 +131,6 @@
   .oo{width:30px;text-align:right;font-size:12px;color:var(--mut)}
   .chk{display:flex;flex-direction:column;gap:4px;font-size:12.5px}.chk .ok{color:var(--grn)}.chk .no{color:var(--red)}
   .hero{padding:4px 0 2px}.hero .lbl{font-size:24px;line-height:1.15;font-weight:600;letter-spacing:-.02em;color:var(--txt)}.hero .sub{font-size:13.5px}
-  .perks{display:flex;flex-direction:column;gap:7px;color:var(--txt2)}.perks div{display:flex;gap:9px}.perks b{color:var(--ice)}
   /* after the free minutes */
   .tover{text-align:center}.tover .hero{padding-bottom:8px}.tover .lic{text-align:left}.tover .lic .st,.tover .lic .buy{display:none}
   .beads{display:flex;justify-content:center;gap:7px;padding:10px 0 4px}.beads i{width:24px;height:24px;border-radius:50%;background:radial-gradient(circle at 38% 28%,#fff 0,#C9D3FF 16%,#5B6AA8 60%,#2B3358);animation:bead .5s both cubic-bezier(.2,.9,.3,1.3)}
@@ -144,7 +142,7 @@
   .lic{display:flex;flex-direction:column;gap:9px}.lic .st{font-size:16px;font-weight:600}.lic .st.no{color:var(--red)}
   .lic input{height:46px;font-size:14px;font-weight:600;text-transform:uppercase}
   .keyrow{display:grid;grid-template-columns:1fr auto;gap:8px}.keybox{background:var(--c2);border-radius:10px;padding:0 12px;font:600 13px/40px ui-monospace,Consolas,monospace}.chg{width:auto}
-  .foot{color:var(--mut2);font-size:11.5px;padding:0 18px 13px;display:flex;justify-content:space-between}
+  .foot{color:var(--mut2);font-size:11.5px;padding:0 18px 13px;display:flex;justify-content:flex-end}
   @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
   `;
 
@@ -254,19 +252,8 @@
       const focusInside = shadow.activeElement && /INPUT|SELECT/.test(shadow.activeElement.tagName);
       if (focusInside || (held && Date.now() - held < 1000)) return;
       const html = S.minimized ? mini(S, V) : full(S, V);
-      /* the free-trial bar changes every tick: it is left out of the comparison and patched in place,
-         otherwise the whole panel was rebuilt ~8 times a second during the trial (lag, jumping presets) */
-      const TRIAL_RE = /(<div class="trial[^"]*"><div class="tb"><i style="width:)[\d.]+(%"><\/i><\/div>\s*<div class="trl"><span>Free trial<\/span><b>)[\d:]+(<\/b>)/;
-      const key = (root.PPI18n ? root.PPI18n.getLang() : 'en') + '|' + html.replace(TRIAL_RE, '$1$2$3');
-      if (key === lastKey) {
-        const m = html.match(TRIAL_RE);
-        if (m) {
-          const bi = shadow.querySelector('.trial .tb i'), bt = shadow.querySelector('.trial .trl b');
-          if (bi) bi.style.width = m[0].match(/width:([\d.]+)%/)[1] + '%';
-          if (bt) bt.textContent = m[0].match(/<b>([\d:]+)<\/b>/)[1];
-        }
-        return;
-      }
+      const key = (root.PPI18n ? root.PPI18n.getLang() : 'en') + '|' + html;
+      if (key === lastKey) return;
       lastKey = key;
       const scroll = shadow.querySelector('.log') ? shadow.querySelector('.log').scrollTop : 0;
       const oldBody = shadow.querySelector('.body');
@@ -278,6 +265,7 @@
       if (wasMini !== S.minimized) { wasMini = S.minimized; setPos(saved); fit(); }
       const stage = shadow.querySelector('.stage'), model = stage && sceneModel(S, V);
       if (stage) { stage.appendChild(scene.el); if (model) scene.update(model); scene.kick(); }
+      const box = shadow.querySelector('.cardbox'); if (box && S.card) box.appendChild(S.card.canvas);
       /* one-shot animations: they run only when the state flips, never on a normal refresh */
       const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
       const pop = (el, from) => { if (el && !calm && el.animate) { try { el.animate([from, { opacity: 1, transform: 'none' }], { duration: 190, easing: 'cubic-bezier(.2,.8,.2,1)' }); } catch (e) { /* ignore */ } } };
@@ -403,17 +391,17 @@
       ${(!L.ok || L.trial) && inf.buyUrl ? '<button class="sec buy" data-act="buy">Get a key</button>' : ''}${m}</div>`;
   }
 
-  /* the free minutes are over: what was done, then two ways to go on */
+  /* the free session is over: what was done, then two ways to go on */
   function trialOver(S) {
     const seen = new Map();
     for (const x of S.history || []) seen.set(x.id, x);
     if (S.session) seen.set(S.session.id, S.session);
     const list = [...seen.values()].filter((x) => x.trades && x.trades.length).sort((a, b) => (a.startedAt || 0) - (b.startedAt || 0));
-    const res = list.flatMap((x) => x.trades.map((t) => t.result)), n = res.length;
+    const last = list[list.length - 1], res = last ? last.trades.map((t) => t.result) : [], sum = last ? root.PPEngine.summary(last) : null;
     const live = S.session && root.PPEngine.summary(S.session).status === 'active';
-    const beads = n ? `<div class="beads" aria-hidden="true">${res.slice(-9).map((r, i) => `<i class="${r === 'WIN' ? 'w' : r === 'LOSS' ? 'l' : ''}" style="animation-delay:${i * 70}ms"></i>`).join('')}</div>` : '';
-    return `<div class="body tover">${beads}<div class="hero"><div class="lbl">Your 5 free minutes are over</div>
-        <div class="sub">${n ? `Trades made by the plan: ${n}` : 'You have seen the panel. The next step is a session by the plan.'}</div>${live ? '<div class="sub">Your session is saved and goes on after activation.</div>' : ''}</div>
+    const beads = last ? `<div class="beads" aria-hidden="true">${res.slice(-9).map((r, i) => `<i class="${r === 'WIN' ? 'w' : r === 'LOSS' ? 'l' : ''}" style="animation-delay:${i * 70}ms"></i>`).join('')}</div>` : '';
+    return `<div class="body tover">${beads}<div class="hero"><div class="lbl">Your trial session is over</div>
+        <div class="sub">${live ? 'Your session is saved' : sum ? `Session result: ${signed(sum.pl)}` : ''}</div></div>
       <button class="way main" data-act="free"><b>Get a free key</b><span>With a deposit from $100 on a new account</span></button>
       <button class="way" data-act="buy"><b>$67 for lifetime access</b><span>No deposit, any account</span></button>
       ${S.haveKey ? licBlock(S, 'License key') : '<div class="lnks" style="justify-content:center"><button class="lnk" data-act="haveKey">I already have a key</button></div>'}</div>`;
@@ -422,9 +410,9 @@
   /* first launch: one field for any key, and where to take the trial one */
   function start(S) {
     const m = S.licMsg && S.licMsg.text ? `<div class="warn ${S.licMsg.ok ? '' : 'err'}">${esc(S.licMsg.text)}</div>` : '';
-    return `<div class="body tover"><div class="hero"><div class="lbl">Enter your key</div><div class="sub">A trial key gives 5 minutes of full access.</div></div>
+    return `<div class="body tover"><div class="hero"><div class="lbl">Enter your key</div></div>
       <div class="lic"><input id="lickey" type="text" placeholder="TR-XXXX-XXXX" maxlength="30" autocomplete="off" spellcheck="false"><button class="sec pri" data-act="activate">Start</button>${m}</div>
-      <button class="way" data-act="getTrial"><b>Get a trial key</b><span>Free, takes a few seconds</span></button>
+      <button class="way" data-act="getTrial"><b>Get a trial key</b><span>One session, free</span></button>
       <div class="lnks" style="justify-content:center"><button class="lnk" data-act="free">Full access</button></div></div>`;
   }
 
@@ -441,23 +429,28 @@
     if (L.reason === 'checking') return '<div class="body"><div class="hero"><div class="lbl">Checking the license\u2026</div></div></div>';
     const back = L.ok ? '<div class="subh"><button class="back" data-act="licOpen" aria-label="Back">\u2039</button>License</div>' : '';
     return `<div class="body">${back}${L.ok ? '' : `<div class="hero"><div class="lbl">License required</div>`}
-      <div class="sub" style="margin-top:6px">${sub}</div>${L.ok ? '' : '</div>'}${L.ok ? '' : '<div class="perks"><div><b>\u2713</b><span>Unlimited sessions and full trade log</span></div><div><b>\u2713</b><span>Auto stakes and ready-made presets</span></div><div><b>\u2713</b><span>CSV export and profit card</span></div></div>'}${licBlock(S, 'License')}
-      ${L.ok ? '' : '<div class="sub" style="text-align:center">Don\u2019t have a key yet? Get one from the seller.</div><div class="sub" style="text-align:center;margin-top:6px">Telegram: <a class="tg" href="https://t.me/AERA_m" target="_blank" rel="noopener noreferrer">@AERA_m</a></div>'}</div>`;
+      <div class="sub" style="margin-top:6px">${sub}</div>${L.ok ? '' : '</div>'}${licBlock(S, 'License')}
+      ${L.ok ? '' : '<div class="sub" style="text-align:center">Telegram: <a class="tg" href="https://t.me/AERA_m" target="_blank" rel="noopener noreferrer">@AERA_m</a></div>'}</div>`;
   }
 
   function trialBar(S) {
     const L = S.lic;
     if (!L || !L.trial) return '';
-    const s = Math.ceil(L.left / 1000), pct = Math.max(0, Math.min(100, (L.left / L.trialTotal) * 100));
-    return `<div class="trial ${s <= 60 ? 'low' : ''}"><div class="tb"><i style="width:${pct}%"></i></div>
-      <div class="trl"><span>Free trial</span><b>${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</b><button class="tl2" data-act="licOpen">Enter key</button></div></div>`;
+    return `<div class="trial"><div class="trl"><span>Free trial: one session</span><button class="tl2" data-act="licOpen">Enter key</button></div></div>`;
   }
 
   function full(S, V) {
     const foot = `<span>v${VERSION}</span>`;
     if ((S.lic && !S.lic.ok) || S.licOpen) return `${header(S)}${licenseView(S)}<div class="foot">${foot}</div>`;
-    const key = S.lic && S.lic.ok && !S.lic.trial && root.PPLicense ? '<span>License ID: ' + (S.settings.hideId ? '********' : esc(root.PPLicense.info().lastKey || '\u2014')) + '</span>' : '<span></span>';
-    return `${header(S)}${trialBar(S)}${S.tab === 'trade' ? tradeTab(S, V) : settingsTab(S)}<div class="foot">${key}${foot}</div>${S.logOpen ? logOverlay(S, V) : ''}`;
+    return `${header(S)}${trialBar(S)}${S.tab === 'trade' ? tradeTab(S, V) : settingsTab(S)}<div class="foot">${foot}</div>${S.logOpen ? logOverlay(S, V) : ''}${S.card ? cardOverlay(S) : ''}`;
+  }
+
+  function cardOverlay(S) {
+    const c = S.card;
+    return `<div class="over" data-v="${c.v}"><div class="oh"><span>Result card</span><button class="ib" data-act="cardClose" aria-label="Close">\u2715</button></div><div class="ob"><div class="cardbox"></div>
+      ${tog(S, 'cardHide', 'Hide the amount', c.hide).replace('data-act="toggle"', 'data-act="cardHide"')}
+      <div class="two"><button class="sec" data-act="cardOut" data-how="copy">Copy image</button><button class="sec" data-act="cardOut" data-how="save">Save</button></div>
+      <button class="sec" data-act="cardOut" data-how="link">Copy link to AERA</button><div class="sub" style="text-align:center;min-height:1.4em">${c.msg}</div></div></div>`;
   }
 
   function slotsHtml(states) {
@@ -482,22 +475,6 @@
     }).join('');
   }
 
-  /* sessions of the current series (or of today when no series is open) */
-  function todayStats(S) {
-    const d = new Date().toDateString(), acc = S.session && S.session.account;
-    const seen = new Map();
-    for (const x of S.history) {
-      if (S.series ? x.seriesId !== S.series.id : (acc && x.account && x.account !== acc) || new Date(x.startedAt).toDateString() !== d) continue;
-      seen.set(x.id, x);
-    }
-    let t = 0, w = 0;
-    for (const x of seen.values()) {
-      if (!x.trades.length) continue;
-      t++; if (root.PPEngine.summary(x).status === 'won') w++;
-    }
-    return { t, w };
-  }
-
   /* summary shown after "End session" */
   function reportHtml(S) {
     const r = S.report; if (!r) return '';
@@ -510,7 +487,7 @@
   const lowPayout = (S) => S.live.payout != null && S.live.payout < (Number(S.settings.minPayout) || 0);
   function payoutWarn(S) {
     if (!lowPayout(S)) return '';
-    return `<div class="warn">\u26A0 Payout is ${S.live.payout}%, below your ${S.settings.minPayout}% minimum. Choose another asset with a higher payout.</div>`;
+    return `<div class="warn">\u26A0 Payout is ${S.live.payout}%, below your ${S.settings.minPayout}%. ${S.better ? 'Higher now' : 'Open the asset list and AERA will show the best one'}${S.better ? `: <b>${esc(S.better.name)}</b> ${S.better.pay}%` : '.'}</div>`;
   }
 
   function setupWarn(S) {
@@ -537,7 +514,7 @@
     if (!S.presetsOpen) return head;
     const row = (p) => `<button class="prow ${cur && cur.id === p.id ? 'sel' : ''} ${p.fits ? '' : 'off'}" data-act="preset" data-w="${p.wins}" data-n="${p.slots}" title="${tags[p.id]}" ${p.fits ? '' : 'disabled'}>
       <span><b>${names[p.id]}</b><small>${terms(p.wins, p.slots)}</small></span>${p.fits ? `<em>+${usd(p.profit)}</em><i>${p.fail < 1 ? p.fail.toFixed(2) : p.fail.toFixed(1)}%</i>` : `<em>Needs ${usd(p.minCapital)}</em>`}</button>`;
-    return head + `<div class="plist"><div class="phead"><span>Preset</span><span>Goal</span><span>Fail</span></div>${list.map(row).join('')}<div class="pnote">Fail chance is estimated at a 50% win rate. A failed session loses the risk amount.</div></div>`;
+    return head + `<div class="plist"><div class="phead"><span>Preset</span><span>Goal</span><span>Fail</span></div>${list.map(row).join('')}<div class="pnote">Fail chance at a 50% win rate</div></div>`;
   }
 
   /* the session belongs to another account, or another tab runs it */
@@ -549,31 +526,20 @@
   }
 
   const pct = (x) => (x * 100 < 1 && x > 0 ? (x * 100).toFixed(2) : (x * 100).toFixed(1)) + '%';
-  /* what the plan gives over many sessions, at the win rate the user really has */
-  function forecastHtml(S) {
-    const E = root.PPEngine, s = S.settings, own = E.ownStats(S.history, S.live.account);
-    if (S.live.balance == null || !(S.live.payout > 0)) return '';
-    const auto = own.trades >= 50 ? Math.round(own.rate * 100) : 50, wr = s.winRate || auto;
-    const f = E.forecast(s, S.live.balance, S.live.payout, wr / 100);
-    if (!f) return '';
-    return `<div class="fc"><div class="lbl">Forecast</div><div class="row"><label>Trades you win, %<small>${s.winRate ? 'Set by you' : own.trades >= 50 ? 'From your own log' : 'A coin flip. Your own number appears after 50 trades'}</small></label><input data-set="winRate" type="number" min="30" max="70" step="1" value="${wr}"></div>
-      <div class="kv">${kv('Successful sessions', pct(1 - f.fail))}${kv('One failure takes away', usd(f.loss))}${kv('It costs successful sessions', Math.round(f.eats).toLocaleString('en-US'))}${kv('Average per session', signed(f.mean), f.mean < 0 ? 'r' : 'g')}${kv('Break-even at', pct(f.breakEven))}</div></div>`;
-  }
-
   function plannerView(S) {
-    const s = S.settings, w = S.worst, p = S.live.payout, auto = s.targetMode === 'auto', E = root.PPEngine;
+    const s = S.settings, w = S.worst, auto = s.targetMode === 'auto', E = root.PPEngine;
     const inp = (k, val, extra) => `<input data-set="${k}" type="number" value="${esc(val)}" ${extra || ''}>`;
     const cell = (label, inner) => `<div class="pc"><label>${label}</label>${inner}</div>`;
     const fail = E.failChance(Math.min(s.winsNeeded, s.slots), s.slots) * 100;
     const caution = w && (w.short || lowPayout(S));
     const notes = !w ? '<div class="warn">Waiting for balance and payout from the page\u2026</div>'
-      : w.short ? `<div class="warn err">${usd(w.minCapital)} or more trading capital is required. Please adjust your settings.</div>` : '';
+      : w.short ? `<div class="warn err">${usd(w.minCapital)} or more is needed for this plan.</div>` : '';
     const toast = S.msg ? `<div class="warn ${S.msg.kind === 'err' ? 'err' : ''}">${esc(S.msg.text)}</div>` : '';
     const controls = adj ? `<div class="pg">
         ${auto ? cell('Risk amount', `<div class="pin">${inp('targetValue', s.targetValue, 'min="1" max="100" step="1"')}<span>%</span></div>`) : cell('Target profit $', inp('targetValue', s.targetValue, 'min="0.01" step="0.01"'))}
         ${cell('Trades', inp('slots', s.slots, 'min="3" max="20" step="1"'))}${cell('Wins needed', inp('winsNeeded', s.winsNeeded, 'min="1" max="5" step="1"'))}</div>
-      ${w ? `<div class="kv">${kv('Balance', usd(w.workBalance))}${kv('First stake', usd(w.first))}${kv('Payout', p + '%', lowPayout(S) ? 'r' : '')}${kv('Fail chance', (fail < 1 ? fail.toFixed(2) : fail.toFixed(1)) + '%')}${kv('Max liquidation', usd(w.maxLiquidation))}${kv('Final capital', usd(w.finalCapital))}${kv('Account gain', w.gainPct.toFixed(2) + '%')}${kv('Trade loss limit', w.lossLimit)}${kv('Min capital needed', usd(w.minCapital), w.short ? 'r' : '')}</div>` : ''}
-      ${forecastHtml(S)}<button class="sec" data-act="share">Copy plan</button>` : '';
+      ${w ? `<div class="kv">${kv('First stake', usd(w.first))}${kv('Possible loss', usd(w.maxLiquidation))}${kv('Fail chance', (fail < 1 ? fail.toFixed(2) : fail.toFixed(1)) + '%')}</div>` : ''}
+      ` : '';
     return `<div class="body">${stage('Session goal')}
       ${reportHtml(S)}
       ${presetsHtml(S)}${controls}
@@ -591,13 +557,13 @@
     else if (!V.stake) msg = 'Payout or balance not detected \u2014 open Settings \u2192 Check page.';
     const dis = S.paused || S.busy || p ? 'disabled' : '';
     const left = p && p.openedAt ? Math.max(0, Math.ceil(((p.endAt || p.openedAt + p.expiry * 1000) - Date.now()) / 1000)) : null;
-    const state = p ? (p.openedAt ? 'TRADE RUNNING' : 'PLACING TRADE\u2026') : S.paused ? 'Paused' : 'Next stake';
-    const count = left != null ? `<b>${left}S</b>` : '';
+    const state = p ? (left === 0 ? 'Waiting for the result' : p.openedAt ? 'TRADE RUNNING' : 'PLACING TRADE\u2026') : S.paused ? 'Paused' : 'Next stake';
+    const count = left ? `<b>${left}S</b>` : '';
     const adjNote = p ? '' : V.bumped ? `<div class="sub">plan ${usd(V.planned)} \u2192 site minimum ${usd(sess.minStake)}</div>` : V.capped ? `<div class="sub">plan ${usd(V.planned)} \u2192 all that is left</div>` : '';
     const amt = cp && V.stake ? ' ' + usd(p ? p.stake : V.stake) : '';
     const endLbl = Math.abs(V.pl) < 0.005 || p ? 'End session' : `End session and ${V.pl > 0 ? 'keep' : 'take'} ${signed(V.pl)}`;
     const buttons = msg && !p ? `<div class="warn err">${esc(msg)}</div>`
-      : `<div class="two"><button class="btn buy" data-act="trade" data-side="buy" ${dis}>BUY${amt}</button><button class="btn sell" data-act="trade" data-side="sell" ${dis}>SELL${amt}</button></div>`;
+      : `<div class="two"><button class="btn buy" data-act="trade" data-side="buy" ${dis}>BUY${amt}${S.settings.hotkeys && !cp ? '<small>Alt \u2191</small>' : ''}</button><button class="btn sell" data-act="trade" data-side="sell" ${dis}>SELL${amt}${S.settings.hotkeys && !cp ? '<small>Alt \u2193</small>' : ''}</button></div>`;
     const ask = p && S.ask ? `<div class="sub">How did this trade close?</div><div class="seg">${[['W', 'Won'], ['L', 'Lost'], ['T', 'Refund']].map(([k, n]) => `<button class="sec" data-act="settle" data-r="${k}">${n}</button>`).join('')}</div>` : '';
     const links = `${ask}<div class="lnks">${p && p.openedAt ? '<button class="lnk" data-act="ask">Trade already closed?</button>' : `<button class="lnk" data-act="end" ${p ? 'disabled' : ''}>${endLbl}</button>`}${cp ? '' : '<button class="lnk" data-act="log">Session log</button>'}</div>`;
     const toast = (S.msg ? `<div class="warn ${S.msg.kind === 'err' ? 'err' : ''}">${esc(S.msg.text)}</div>` : '') + setupWarn(S) + payoutWarn(S);
@@ -607,14 +573,12 @@
   }
 
   function finishedView(S, V) {
-    const sess = S.session, ts = todayStats(S), cp = S.settings.compact;
-    const title = V.status === 'won' ? 'Session complete' : V.status === 'lost' ? 'Session over' : 'Session closed';
-    const note = V.status === 'won' ? 'Target reached. Stop here.' : V.status === 'lost' ? 'All trades used. Stop here.' : 'Session closed. Stop here.';
-    return `<div class="body">${cp ? `<div class="note ${V.pl < 0 ? 'r' : 'g'}">${signed(V.pl)}</div>${slotsHtml(V.slotStates)}` : stage(title, '', V.status === 'won' ? 'won' : '') + detailsHtml(S, V)}
-      <div style="text-align:center"><div class="note">${note}</div><div class="sub">${ts.w} of ${ts.t} session${ts.t === 1 ? '' : 's'} won${S.series ? '' : ' today'}</div></div>${payoutWarn(S)}
-      <button class="sec pri" data-act="end">End session</button>
-      <button class="sec" data-act="start">Repeat Session</button>
-      <div class="lnks"><button class="lnk" data-act="change">Change plan</button>${cp ? '' : '<button class="lnk" data-act="log">Session log</button>'}</div>
+    const sess = S.session, cp = S.settings.compact, trial = S.lic && S.lic.done;
+    const note = V.status === 'won' ? 'Target reached' : V.status === 'lost' ? 'All trades used' : '';
+    return `<div class="body">${cp ? `<div class="note ${V.pl < 0 ? 'r' : 'g'}">${signed(V.pl)}</div>${slotsHtml(V.slotStates)}` : stage('Stop', '', V.status === 'won' ? 'won' : '') + detailsHtml(S, V)}
+      ${note ? `<div class="note" style="text-align:center">${note}</div>` : ''}${payoutWarn(S)}
+      ${trial ? '<button class="sec pri" data-act="trialNext">Continue with AERA</button>' : '<button class="sec pri" data-act="start">Repeat Session</button><button class="sec" data-act="end">End session</button>'}
+      <div class="lnks">${trial ? '' : '<button class="lnk" data-act="change">Change plan</button>'}<button class="lnk" data-act="card">Share</button>${cp ? '' : '<button class="lnk" data-act="log">Session log</button>'}</div>
       ${!cp && S.settings.miniLog && sess.trades.length ? `<div class="log">${logRows(sess.trades.slice(-5), sess.reserved || 0, sess.trades.length)}</div>` : ''}</div>`;
   }
 
@@ -632,40 +596,42 @@
     const L = S.lic || { ok: false };
     const sec = (title, inner) => `<div class="body"><div class="subh"><button class="back" data-act="subBack" aria-label="Back">\u2039</button>${title}</div>${inner}</div>`;
     if (sub === 'license') return sec('License', `${licBlock(S, 'License key')}`);
-    if (sub === 'prefs') return sec('Preferences', `<div class="lbl">Celebration</div>
+    if (sub === 'prefs') return sec('Look and sound', `<div class="lbl">Celebration</div>
       <div class="seg"><button class="sec ${s.celebration === 'sparkles' ? 'on' : ''}" data-act="celeb" data-v="sparkles">Ring</button><button class="sec ${s.celebration === 'retro' ? 'on' : ''}" data-act="celeb" data-v="retro">Retro Future</button><button class="sec ${s.celebration === 'off' ? 'on' : ''}" data-act="celeb" data-v="off">Off</button></div>
-      <div>${tog(S, 'motion', 'Animations', motionOn(S), 'Movement of the orbit and the light. By default this follows the system setting.')}${tog(S, 'sounds', 'Sounds', s.sound !== 'off')}${tog(S, 'hideId', 'Hide ID number', !!s.hideId)}${tog(S, 'miniLog', 'Mini log', !!s.miniLog)}
-      ${tog(S, 'dynamicStaking', 'Dynamic staking', s.dynamicStaking !== false, 'Pocket Option changes an asset\u2019s payout while you trade. With this on, the stakes you have left follow the live payout so the plan stays correct. Your trades and wins do not change. Off = the payout is frozen at the start of the session.')}
-      ${tog(S, 'autoContinue', 'Auto continue', !!s.autoContinue, 'Starts the next session automatically a few seconds after one ends in profit, resized to your new balance.')}
+      <div>${tog(S, 'motion', 'Animations', motionOn(S), 'Movement of the orbit and the light. By default this follows the system setting.')}${tog(S, 'sounds', 'Sounds', s.sound !== 'off')}${s.sound !== 'off' ? `<div class="row"><label>Volume %</label>${inp('volume', 'number', 'min="0" max="100" step="5"')}</div>` : ''}${tog(S, 'hideId', 'Hide ID number', !!s.hideId)}${tog(S, 'miniLog', 'Mini log', !!s.miniLog)}
+      
+      
       ${tog(S, 'compact', 'Compact mode', !!s.compact, 'Strips the trading panel back to the grid and buttons. Mini log switches off. Warnings still show.')}
-      ${tog(S, 'testMode', 'Test mode', !!s.testMode, 'Practice run: nothing is typed or clicked on the site. Trades are simulated (coin flip, with the live payout) on a virtual balance. Turn it on or off only between sessions.')}</div>`);
+      </div>`);
     if (sub === 'plan') return sec('Trading plan', `<div><div class="row"><label>Target type<small>Auto = fit all trades into the risk amount</small></label><select data-set="targetMode"><option value="auto" ${s.targetMode === 'auto' ? 'selected' : ''}>Auto</option><option value="percent" ${s.targetMode === 'percent' ? 'selected' : ''}>% of balance</option><option value="fixed" ${s.targetMode === 'fixed' ? 'selected' : ''}>Fixed $</option></select></div>
       <div class="row"><label>Min stake $</label>${inp('minStake', 'number', 'min="0.01" step="0.01"')}</div>
-      <div class="row"><label>Daily loss limit, %<small>no new session today after losing this much, 0 = off</small></label>${inp('dayLossPct', 'number', 'min="0" max="100" step="1"')}</div>
+      <div class="row"><label>Daily loss limit, %<small>0 = off</small></label>${inp('dayLossPct', 'number', 'min="0" max="100" step="1"')}</div>
       <div class="row"><label>Max stake cap<small>% of balance, 0 = off</small></label>${inp('maxStakePct', 'number', 'min="0" max="100" step="0.5"')}</div>
-      <div class="row"><label>Min payout %<small>warn and suggest another asset below this</small></label>${inp('minPayout', 'number', 'min="50" max="100" step="1"')}</div>
-      <div class="row"><label>Expiry fallback (s)</label>${inp('expirySec', 'number', 'min="5" step="1"')}</div>
-      <div class="row"><label>Loss detect delay (ms)<small>used until the first payout; then it follows the site</small></label>${inp('lossGraceMs', 'number', 'min="0" max="5000" step="100"')}</div>
-      <div class="row"><label>Volume %</label>${inp('volume', 'number', 'min="0" max="100" step="5"')}</div>
-      <div class="row"><label>Stake entry<small>Keypad = tap the on-screen digits (mobile site)</small></label><select data-set="amountMode"><option value="auto" ${s.amountMode === 'auto' || !s.amountMode ? 'selected' : ''}>Auto</option><option value="type" ${s.amountMode === 'type' ? 'selected' : ''}>Typing</option><option value="keypad" ${s.amountMode === 'keypad' ? 'selected' : ''}>On-screen keypad</option></select></div>
-      <div class="row"><label>BUY / SELL does</label><select data-set="clickMode"><option value="auto" ${s.clickMode === 'auto' ? 'selected' : ''}>Click on site</option><option value="fill" ${s.clickMode === 'fill' ? 'selected' : ''}>Only fill stake</option></select></div></div>`);
+      <div class="row"><label>Min payout %</label>${inp('minPayout', 'number', 'min="50" max="100" step="1"')}</div>
+      <div class="row"><label>BUY / SELL does</label><select data-set="clickMode"><option value="auto" ${s.clickMode === 'auto' ? 'selected' : ''}>Click on site</option><option value="fill" ${s.clickMode === 'fill' ? 'selected' : ''}>Only fill stake</option></select></div>
+      ${tog(S, 'hotkeys', 'Hotkeys', !!s.hotkeys, 'Alt + arrow up = BUY, Alt + arrow down = SELL. A trade opens at once, without a question. Works only while a session is running and the panel is open.')}
+      ${tog(S, 'dynamicStaking', 'Dynamic staking', s.dynamicStaking !== false, 'Pocket Option changes an asset\u2019s payout while you trade. With this on, the stakes you have left follow the live payout so the plan stays correct. Your trades and wins do not change. Off = the payout is frozen at the start of the session.')}
+      ${tog(S, 'autoContinue', 'Auto continue', !!s.autoContinue, 'Starts the next session automatically a few seconds after one ends in profit, resized to your new balance.')}
+      ${tog(S, 'testMode', 'Test mode', !!s.testMode, 'Practice run: nothing is typed or clicked on the site. Trades are simulated (coin flip, with the live payout) on a virtual balance. Turn it on or off only between sessions.')}</div>`);
     if (sub === 'page') return sec('Page setup', `<button class="sec pri" data-act="wizard">Run setup (3 clicks)</button>
       ${S.msg ? `<div class="warn ${S.msg.kind === 'err' ? 'err' : ''}">${esc(S.msg.text)}</div>` : ''}
       <div class="seg">${[['amount', 'Amount'], ['buy', 'BUY'], ['sell', 'SELL']].map(([k, n]) => `<button class="sec ${s.selectors[k] ? 'on' : ''}" data-act="pick" data-key="${k}">${s.selectors[k] ? '\u2713 ' : ''}${n}</button>`).join('')}</div>
       <div class="sub">Saved per website. Or fix one element: press it, then click that element on the site.</div>
-      <button class="sec" data-act="debug">Copy page report (for support)</button>
+      <button class="sec" data-act="check">Check page</button>
+      ${d ? `<div class="chk">${line(d.account, 'Account', d.account)}${line(d.balance != null, 'Balance', d.balance)}${line(d.payout != null, 'Payout', d.payout != null ? d.payout + '%' : null)}${line(!!d.asset, 'Asset', d.asset)}${line(d.expiry != null, 'Expiry', d.expiry != null ? d.expiry + 's' : 'not read (fallback used)')}${line(d.amountField, 'Amount field')}${line(d.buyButton, 'Up/Buy button')}${line(d.sellButton, 'Down/Sell button')}</div>` : ''}
+      <button class="lnk" style="align-self:center" data-act="info" data-key="support" aria-expanded="${!!(S.info && S.info.support)}">${S.info && S.info.support ? 'Hide' : 'For support'}</button>
+      ${S.info && S.info.support ? `<button class="sec" data-act="debug">Copy page report</button>
       <div class="lbl">Selector overrides (optional)</div>
       <div>${['balance', 'amount', 'buy', 'sell', 'asset', 'payout'].map((k) => `<div class="row"><label>${k}</label><input data-set="sel_${k}" type="text" placeholder="CSS selector" value="${esc(s.selectors[k])}"></div>`).join('')}</div>
-      <button class="sec" data-act="check">Check page</button>
-      ${d ? `<div class="chk">${line(d.account, 'Account', d.account)}${line(d.balance != null, 'Balance', d.balance)}${line(d.payout != null, 'Payout', d.payout != null ? d.payout + '%' : null)}${line(!!d.asset, 'Asset', d.asset)}${line(d.expiry != null, 'Expiry', d.expiry != null ? d.expiry + 's' : 'not read (fallback used)')}${line(d.amountField, 'Amount field')}${line(d.buyButton, 'Up/Buy button')}${line(d.sellButton, 'Down/Sell button')}</div>` : ''}`);
-    if (sub === 'data') return sec('Data', `<button class="sec" data-act="reset">Reset all data</button>`);
-    const ok = (k) => !!s.selectors[k];
+      <div><div class="row"><label>Expiry fallback (s)</label>${inp('expirySec', 'number', 'min="5" step="1"')}</div>
+      <div class="row"><label>Loss detect delay (ms)<small>used until the first payout; then it follows the site</small></label>${inp('lossGraceMs', 'number', 'min="0" max="5000" step="100"')}</div>
+      <div class="row"><label>Stake entry<small>Keypad = tap the on-screen digits (mobile site)</small></label><select data-set="amountMode"><option value="auto" ${s.amountMode === 'auto' || !s.amountMode ? 'selected' : ''}>Auto</option><option value="type" ${s.amountMode === 'type' ? 'selected' : ''}>Typing</option><option value="keypad" ${s.amountMode === 'keypad' ? 'selected' : ''}>On-screen keypad</option></select></div></div>` : ''}`);
     return `<div class="body" style="gap:0"><div class="subh"><button class="back" data-act="tab" data-tab="trade" aria-label="Back">\u2039</button>Settings</div>
       <button class="nav" data-act="sub" data-sub="license"><span>License<small>${L.ok ? (L.trial ? 'Free trial' : 'Active') : 'Not activated'}</small></span><i>\u203A</i></button>
-      <button class="nav" data-act="sub" data-sub="prefs"><span>Preferences<small>Sounds, mini log, staking, modes</small></span><i>\u203A</i></button>
-      <button class="nav" data-act="sub" data-sub="plan"><span>Trading plan<small>Target, stakes, payout, expiry</small></span><i>\u203A</i></button>
-      <button class="nav" data-act="sub" data-sub="page"><span>Page setup<small>${ok('amount') && ok('buy') && ok('sell') ? 'Elements set' : 'Run setup or check page'}</small></span><i>\u203A</i></button>
-      <button class="nav" data-act="sub" data-sub="data"><span>Data<small>Reset</small></span><i>\u203A</i></button>
+      <button class="nav" data-act="sub" data-sub="prefs"><span>Look and sound</span><i>\u203A</i></button>
+      <button class="nav" data-act="sub" data-sub="plan"><span>Trading plan</span><i>\u203A</i></button>
+      <button class="nav" data-act="sub" data-sub="page"><span>Page setup</span><i>\u203A</i></button>
+      <button class="lnk" style="align-self:center;margin-top:14px" data-act="reset">Reset all data</button>
       </div>`;
   }
 
@@ -674,7 +640,7 @@
     const hist = S.history.filter((x) => x.trades.length).reverse().slice(0, 15), own = root.PPEngine.ownStats(S.history, S.live.account);
     return `<div class="over"><div class="oh"><span>Session Log</span><button class="ib" data-act="log">\u2715</button></div><div class="ob">
       ${sess ? `<div class="lbl">Current session \u00B7 ${clock(sess.startedAt)}</div><div class="log" style="max-height:none">${sess.trades.length ? logRows(sess.trades, sess.reserved || 0) : '<div class="sub">No trades yet</div>'}</div>` : '<div class="sub">No active session</div>'}
-      <div class="two"><button class="sec" data-act="csv">Export CSV</button><button class="sec" data-act="card">Profit card (PNG)</button></div>
+      <div class="two"><button class="sec" data-act="csv">Export CSV</button><button class="sec" data-act="card">Result card</button></div>
       ${own.trades ? `<div class="kv">${kv('Trades you win', pct(own.rate) + ' of ' + own.trades)}${S.live.payout ? kv('Break-even at', pct(1 / (1 + S.live.payout / 100))) : ''}</div>` : ''}
       <div class="lbl">Past sessions</div>
       ${hist.length ? hist.map((x) => { const sm = root.PPEngine.summary(x); return `<div class="lr" style="grid-template-columns:62px 1fr auto"><span class="n">${clock(sm.startedAt)}</span><span class="${sm.pl >= 0 ? 'WIN' : 'LOSS'}">${signed(sm.pl)}</span><span class="b">${sm.wins}/${sm.winsNeeded} wins \u00B7 ${sm.trades} tr</span></div>`; }).join('') : '<div class="sub">Nothing yet</div>'}

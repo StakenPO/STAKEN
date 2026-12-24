@@ -147,8 +147,11 @@ function ensureSchema(env) {
         env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_trial_net ON trial_keys(net, created_at)`),
         env.DB.prepare(`CREATE TABLE IF NOT EXISTS sources(src TEXT PRIMARY KEY, title TEXT, created_at INTEGER)`),
         env.DB.prepare(`CREATE TABLE IF NOT EXISTS hits(
-          day INTEGER, src TEXT, visits INTEGER DEFAULT 0, downloads INTEGER DEFAULT 0, PRIMARY KEY(day, src))`),
+          day INTEGER, src TEXT, visits INTEGER DEFAULT 0, downloads INTEGER DEFAULT 0, demos INTEGER DEFAULT 0, finishes INTEGER DEFAULT 0, PRIMARY KEY(day, src))`),
       ]);
+      const hinfo = await env.DB.prepare("PRAGMA table_info(hits)").all();
+      const hhave = new Set((hinfo.results || []).map((r) => r.name));
+      for (const c of ["demos", "finishes"]) if (!hhave.has(c)) await env.DB.prepare(`ALTER TABLE hits ADD COLUMN ${c} INTEGER DEFAULT 0`).run();
       // Если таблица clicks создана старой версией Worker, добавляем новые столбцы
       const info = await env.DB.prepare("PRAGMA table_info(clicks)").all();
       const have = new Set((info.results || []).map((r) => r.name));
@@ -319,18 +322,18 @@ async function handleClick(req, env) {
   return json({ ok: true });
 }
 
-// ---------- Заходы и скачивания по меткам ----------
+// ---------- Заходы, пробы панели на сайте и скачивания по меткам ----------
+const HITS = { visit: "visits", download: "downloads", demo: "demos", finish: "finishes" };
 // Только счётчики по дням: ни IP, ни других данных о посетителе здесь нет
 async function handleHit(req, env) {
   if (req.method !== "POST") return json({ ok: false, error: "method" }, 405);
   const [kind, tag] = (await req.text()).slice(0, 60).toLowerCase().trim().split(".");
-  if (kind !== "visit" && kind !== "download") return json({ ok: false, error: "bad_kind" }, 400);
+  const col = Object.hasOwn(HITS, kind) ? HITS[kind] : null;
+  if (!col) return json({ ok: false, error: "bad_kind" }, 400);
   if ((await hit(env, await ipKey(env, req, "hit"), 600)) > 60) return json({ ok: false, error: "too_many" }, 429);
-  const v = kind === "visit" ? 1 : 0;
   await env.DB.prepare(
-    `INSERT INTO hits(day,src,visits,downloads) VALUES(?1,?2,?3,?4)
-     ON CONFLICT(day,src) DO UPDATE SET visits=visits+?3, downloads=downloads+?4`
-  ).bind(Math.floor(now() / 86400), cleanSrc(tag) || "", v, 1 - v).run();
+    `INSERT INTO hits(day,src,${col}) VALUES(?1,?2,1) ON CONFLICT(day,src) DO UPDATE SET ${col}=COALESCE(${col},0)+1`
+  ).bind(Math.floor(now() / 86400), cleanSrc(tag) || "").run();
   return json({ ok: true });
 }
 
@@ -420,10 +423,11 @@ async function licenseAuth(env, rawKey, device, create) {
   return { status: 200, body: { ok: true, token, life, until: payload.until, days } };
 }
 
-// ---------- Пробные 5 минут ----------
+// ---------- Пробная сессия ----------
 // Ключ TR-XXXX-XXXX человек берёт на сайте: один на браузер, не больше TRIALS_PER_NET на сеть за 30 дней.
-// Минуты считает сервер. id: номер установки расширения и метка в хранилище сайта Pocket Option (она переживает
-// переустановку), поэтому новая установка продолжает старый счёт, а второй ключ тому же человеку минут не добавит.
+// Бесплатно одна сессия. used: 0..TRIAL_MS, каждая сделка добавляет часть, законченная сессия заполняет счёт целиком
+// (версии до 1.10 так же записывали миллисекунды). Счёт хранит сервер. id: номер установки расширения и метка в хранилище сайта Pocket Option (она переживает
+// переустановку), поэтому новая установка продолжает старый счёт, а второй ключ тому же человеку сессию не добавит.
 const TRIAL_MS = 5 * 60000;
 const TRIAL_RE = /^TR[A-Z0-9]{8}$/;
 const trialsPerNet = (env) => Math.max(1, parseInt(env.TRIALS_PER_NET, 10) || 5);
@@ -546,7 +550,13 @@ async function handleAdmin(req, url, env) {
               (SELECT COUNT(*) FROM activations WHERE last_at>=(?2-86400)*1000) AS online24,
               (SELECT COUNT(*) FROM keys WHERE claimed_by IS NOT NULL AND activated_at IS NULL AND COALESCE(revoked,0)=0) AS idle`
     ).bind(day, now()).first();
-    // Пробные ключи за 30 дней: взяли, запустили, досидели 5 минут, потом получили полный ключ (по регистрации или на том же устройстве)
+    // seen: заходы с того дня, когда сайт начал считать пробы панели, иначе доля была бы занижена
+    const site = await env.DB.prepare(
+      `SELECT COALESCE(SUM(visits),0) AS visits, COALESCE(SUM(downloads),0) AS downloads, COALESCE(SUM(demos),0) AS demos, COALESCE(SUM(finishes),0) AS finishes,
+              COALESCE(SUM(CASE WHEN day>=(SELECT MIN(day) FROM hits WHERE demos>0) THEN visits END),0) AS seen
+       FROM hits WHERE day>=?1`
+    ).bind(Math.floor(day / 86400)).first();
+    // Пробные ключи за 30 дней: взяли, запустили, прошли сессию, потом получили полный ключ (по регистрации или на том же устройстве)
     const trial = await env.DB.prepare(
       `SELECT COUNT(*) AS taken, COUNT(k.started_at) AS started,
               COALESCE(SUM(EXISTS(SELECT 1 FROM trials t WHERE t.id=k.device AND t.used>=?2)),0) AS over,
@@ -557,7 +567,7 @@ async function handleAdmin(req, url, env) {
     const lastEvent = await env.DB.prepare("SELECT MAX(ts) AS ts FROM events").first();
     return json({
       min: minDeposit(env), maxDevices: maxDevices(env), autoDays: autoDays(env), ttlHours: ttlMs(env) / 3600000,
-      signing: !!env.LICENSE_PRIVATE_JWK, postbacks: !!env.PB_TOKEN, lastEvent: lastEvent && lastEvent.ts, stats, funnel, trial, trialsPerNet: trialsPerNet(env),
+      signing: !!env.LICENSE_PRIVATE_JWK, postbacks: !!env.PB_TOKEN, lastEvent: lastEvent && lastEvent.ts, stats, funnel, site, trial, trialsPerNet: trialsPerNet(env),
     });
   }
 
@@ -631,12 +641,12 @@ async function handleAdmin(req, url, env) {
               COALESCE(SUM(r.dep),0) AS dep, COUNT(DISTINCT c.key) AS keys
        FROM clicks c LEFT JOIN regs r ON r.click_id=c.click_id WHERE COALESCE(c.created_at,0)>=?1 GROUP BY 1`
     ).bind(from).all();
-    const hits = await env.DB.prepare("SELECT src, SUM(visits) AS visits, SUM(downloads) AS downloads FROM hits WHERE day>=?1 GROUP BY src").bind(Math.floor(from / 86400)).all();
+    const hits = await env.DB.prepare("SELECT src, SUM(visits) AS visits, SUM(downloads) AS downloads, SUM(COALESCE(demos,0)) AS demos FROM hits WHERE day>=?1 GROUP BY src").bind(Math.floor(from / 86400)).all();
     const tr = await env.DB.prepare("SELECT COALESCE(src,'') AS src, COUNT(*) AS trials FROM trial_keys WHERE created_at>=?1 GROUP BY 1").bind(from).all();
     const own = await env.DB.prepare("SELECT src,title,created_at FROM sources").all();
-    const m = new Map(), row = (k) => { if (!m.has(k)) m.set(k, { src: k, title: null, saved: false, visits: 0, downloads: 0, trials: 0, clicks: 0, regs: 0, ftds: 0, dep: 0, keys: 0 }); return m.get(k); };
+    const m = new Map(), row = (k) => { if (!m.has(k)) m.set(k, { src: k, title: null, saved: false, visits: 0, demos: 0, downloads: 0, trials: 0, clicks: 0, regs: 0, ftds: 0, dep: 0, keys: 0 }); return m.get(k); };
     for (const x of own.results) Object.assign(row(x.src), { title: x.title, saved: true });
-    for (const x of hits.results) Object.assign(row(x.src), { visits: x.visits, downloads: x.downloads });
+    for (const x of hits.results) Object.assign(row(x.src), { visits: x.visits, downloads: x.downloads, demos: x.demos });
     for (const x of tr.results) Object.assign(row(x.src), x);
     for (const x of got.results) Object.assign(row(x.src), x);
     const items = [...m.values()].sort((a, b) => b.ftds - a.ftds || b.regs - a.regs || b.clicks - a.clicks || b.visits - a.visits || (a.src < b.src ? -1 : 1));

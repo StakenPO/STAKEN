@@ -28,6 +28,7 @@
     dynamicStaking: true,   // follow the live payout (off = payout is frozen at session start)
     autoContinue: false,    // start the next session automatically after a won one
     compact: false,         // only slot grid + buttons
+    hotkeys: false,         // Alt+Up / Alt+Down = BUY / SELL
     testMode: false,        // paper trading: nothing is placed on the site
     selectors: { balance: '', amount: '', buy: '', sell: '', asset: '', payout: '' },
   };

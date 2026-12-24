@@ -16,6 +16,11 @@
   };
 
   const RU = {
+    'Hide': 'Скрыть', 'Close': 'Закрыть', 'Look and sound': 'Вид и звук', 'For support': 'Для поддержки', 'Hotkeys': 'Горячие клавиши', 'Share': 'Поделиться', 'Result card': 'Карточка результата', 'Hide the amount': 'Скрыть сумму', 'Copy image': 'Копировать', 'Save': 'Сохранить', 'Copy link to AERA': 'Скопировать ссылку на AERA',
+    'Alt + arrow up = BUY, Alt + arrow down = SELL. A trade opens at once, without a question. Works only while a session is running and the panel is open.': 'Alt + стрелка вверх: купить, Alt + стрелка вниз: продать. Сделка откроется сразу, без вопросов. Работает, только когда сессия идёт и панель открыта.',
+    'Link copied': 'Ссылка скопирована', 'Image copied': 'Картинка скопирована', 'Image saved': 'Картинка сохранена', 'Could not copy': 'Не удалось скопировать', 'Series result': 'Итог серии', 'Session result': 'Итог сессии', 'Demo account': 'Демо-счёт', 'Test account': 'Тестовый счёт', 'Trading is risky. You can lose your money.': 'Торговля связана с риском. Можно потерять деньги.',
+    'Waiting for the result': 'Жду результат', 'Possible loss': 'Возможная потеря', 'Fail chance at a 50% win rate': 'Риск срыва при 50% выигранных сделок', 'Stop': 'Стоп', 'Target reached': 'Цель достигнута', 'All trades used': 'Сделки по плану закончились',
+    'One session, free': 'Одна сессия, бесплатно', 'Free trial: one session': 'Пробный период: одна сессия', 'Your trial session is over': 'Пробная сессия закончилась', 'Continue with AERA': 'Продолжить с AERA', 'Your session is saved': 'Сессия сохранена', '0 = off': '0 = выключен',
     /* header / tabs */
     'SESSION MANAGER': 'МЕНЕДЖЕР СЕССИЙ', 'Minimize': 'Свернуть', 'Hide (the AERA icon in the toolbar brings it back)': 'Закрыть (вернуть: значок AERA вверху браузера)', 'Checking the license\u2026': 'Проверяем ключ\u2026', 'This key is already used on another device. Write to support and we will free it.': 'Ключ уже занят другим устройством. Напиши в поддержку, мы освободим его.', 'The license could not be verified. AERA keeps trying by itself. Check your internet.': 'Не получилось проверить ключ. AERA пробует снова сама. Проверь интернет.', 'Language': 'Язык', 'Trade': 'Торговля', 'Settings': 'Настройки',
     'Ready': 'Готов', 'License': 'Лицензия',
@@ -26,9 +31,8 @@
     'System clock was changed': 'Системное время изменено', 'Free trial is over': 'Пробный период закончился', 'Free trial': 'Пробный период',
     'License required': 'Нужна лицензия',
     'Enter the key you received from the seller to unlock AERA.': 'Введите ключ, полученный от продавца, чтобы открыть AERA.',
-    'Your 5 free minutes are over': 'Пробные 5 минут закончились', 'You have seen the panel. The next step is a session by the plan.': 'Вы посмотрели панель. Дальше: сессия по плану.',
     'Your session is saved and goes on after activation.': 'Сессия сохранена и продолжится после активации.',
-    'Enter your key': 'Введите ключ', 'A trial key gives 5 minutes of full access.': 'Пробный ключ даёт 5 минут полного доступа.', 'Start': 'Начать',
+    'Enter your key': 'Введите ключ', 'Start': 'Начать',
     'Get a trial key': 'Получить пробный ключ', 'Free, takes a few seconds': 'Бесплатно, за пару секунд', 'Full access': 'Полный доступ',
     'This trial key is already used on another device.': 'Этот пробный ключ уже работает на другом устройстве.', 'Too many attempts. Try again in 10 minutes.': 'Слишком много попыток. Попробуйте через 10 минут.',
     'This is a trial key. You need a full one.': 'Это пробный ключ. Нужен полный.',
@@ -36,7 +40,6 @@
     '$67 for lifetime access': '$67 за доступ навсегда', 'No deposit, any account': 'Без депозита, на любом аккаунте', 'I already have a key': 'У меня уже есть ключ',
     'Your license has expired. Enter a new key to continue.': 'Срок лицензии истёк. Введите новый ключ, чтобы продолжить.',
     'Your system clock was set back. Fix the date and time to continue.': 'Системное время переведено назад. Исправьте дату и время, чтобы продолжить.',
-    'Try everything free for 5 minutes. After that you need a key.': 'Пробуйте всё бесплатно 5 минут. Потом нужен ключ.',
     'Invalid key format.': 'Неверный формат ключа.', 'Invalid key.': 'Неверный ключ.', 'This key has already been used.': 'Этот ключ уже использован.',
     'Activated: lifetime access.': 'Активировано: доступ навсегда.',
     'This key has been blocked.': 'Этот ключ заблокирован.',
@@ -118,7 +121,7 @@
     'Typing': 'Печать', 'On-screen keypad': 'Экранная клавиатура', 'BUY / SELL does': 'Кнопки КУПИТЬ / ПРОДАТЬ', 'Click on site': 'Нажимать на сайте', 'Only fill stake': 'Только вводить ставку',
     /* page setup */
     'Amount': 'Сумма', 'Saved per website. Or fix one element: press it, then click that element on the site.': 'Сохраняется для каждого сайта отдельно. Или исправьте один элемент: нажмите кнопку, затем кликните по элементу на сайте.',
-    'Copy page report (for support)': 'Скопировать отчёт о странице (для поддержки)', 'Selector overrides (optional)': 'Свои селекторы (необязательно)', 'Check page': 'Проверить страницу',
+    'Copy page report': 'Скопировать отчёт о странице', 'Selector overrides (optional)': 'Свои селекторы (необязательно)', 'Check page': 'Проверить страницу',
     'CSS selector': 'CSS-селектор', 'Account': 'Аккаунт', 'Expiry': 'Экспирация', 'Amount field': 'Поле суммы', 'Up/Buy button': 'Кнопка Вверх/Купить', 'Down/Sell button': 'Кнопка Вниз/Продать',
     'not read (fallback used)': 'не прочитана (используется запасная)',
     /* misc banners / toasts (main.js) */
@@ -142,7 +145,11 @@
   const add = (re, fn) => P.push([re, fn]);
 
   add(/^Trades made by the plan: (\d+)$/, (m) => 'Сделок по плану: ' + m[1]);
-  add(/^Free trial (\d+:\d+)$/, (m) => 'Пробный период ' + m[1]);
+  add(/^Wins: (\d+) of (\d+)$/, (m) => 'Победы: ' + m[1] + ' из ' + m[2]);
+  add(/^Trades: (\d+)$/, (m) => 'Сделок: ' + m[1]);
+  add(/^Sessions won: (\d+) of (\d+)$/, (m) => 'Удачных сессий: ' + m[1] + ' из ' + m[2]);
+  add(/^⚠ Payout is (\d+)%, below your (\d+)%\. Higher now:$/, (m) => '⚠ Выплата ' + m[1] + '%, а нужно от ' + m[2] + '%. Сейчас выше:');
+  add(/^Session result: (.+)$/, (m) => 'Итог сессии: ' + m[1]);
   add(/^Activated: \+(\d+) days\.$/, (m) => 'Активировано: +' + m[1] + ' ' + plRu(+m[1], 'день', 'дня', 'дней') + '.');
   add(/^(\d+)d (\d+)h left$/, (m) => 'Осталось ' + m[1] + ' д ' + m[2] + ' ч');
   add(/^(\d+)h (\d+)m left$/, (m) => 'Осталось ' + m[1] + ' ч ' + m[2] + ' мин');
@@ -151,10 +158,10 @@
   add(/^of (\$[\d,.]+) · risk (.+)%$/, (m) => 'из ' + m[1] + ' · риск ' + m[2] + '%');
   add(/^from Pocket Option$/, () => 'с Pocket Option');
   add(/^from page$/, () => 'со страницы');
-  add(/^(\$[\d,.]+) or more trading capital is required\. Please adjust your settings\.$/, (m) => 'Нужен торговый капитал от ' + m[1] + '. Измените настройки.');
-  add(/^⚠ Payout is (\d+)%, below your (\d+)% minimum\. Choose another asset with a higher payout\.$/, (m) => '⚠ Выплата ' + m[1] + '% ниже вашего минимума ' + m[2] + '%. Выберите другой актив с более высокой выплатой.');
+  add(/^(\$[\d,.]+) or more is needed for this plan\.$/, (m) => 'Для этого плана нужно от ' + m[1]);
+  add(/^⚠ Payout is (\d+)%, below your (\d+)%\. Open the asset list and AERA will show the best one\.$/, (m) => '⚠ Выплата ' + m[1] + '%, а нужно от ' + m[2] + '%. Откройте список активов, и AERA покажет лучший.');
   add(/^The panel cannot find on this page: (.+)\.$/, (m) => 'Панель не находит на странице: ' + m[1].split(', ').map(t).join(', ') + '.');
-  add(/^plan (\$[\d,.]+) → site minimum (\$[\d,.]+)$/, (m) => 'план ' + m[1] + ' → минимум сайта ' + m[2]);
+  add(/^plan (\$[\d,.]+) → site minimum (\$[\d,.]+)$/, (m) => 'план ' + m[1] + ' → минимум ' + m[2]);
   add(/^plan (\$[\d,.]+) → all that is left$/, (m) => 'план ' + m[1] + ' → весь остаток');
   add(/^The plan now calls for (\$[\d,.]+), below Pocket Option's (\$[\d,.]+) minimum\. Trading on would break the sequence\.$/, (m) => 'План требует ' + m[1] + ', это ниже минимума Pocket Option (' + m[2] + '). Продолжение нарушит последовательность.');
   add(/^The plan calls for (\$[\d,.]+) — more than your balance\. Stop here\.$/, (m) => 'План требует ' + m[1] + ' — больше вашего баланса. Остановитесь.');

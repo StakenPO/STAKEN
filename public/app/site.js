@@ -13,12 +13,12 @@
     const ui = PPUI.create({ act: act || (() => {}), set() {}, moved() {} }), hosts = document.querySelectorAll('#pocketpilot-host'), host = hosts[hosts.length - 1];
     host.id = ''; host.style.cssText = 'all:initial;display:block'; $(box).appendChild(host);
     const css = document.createElement('style');      // window buttons make no sense on a page
-    css.textContent = '.hdr{cursor:default!important}.hdr button{display:none!important}.foot span:first-child,[data-act=ask],[data-act=change]{visibility:hidden}';
+    css.textContent = '.hdr{cursor:default!important}.hdr button{display:none!important}.foot span:first-child,[data-act=ask],[data-act=change]{visibility:hidden}:host(.done) .body>.note,:host(.done) .body>.sec,:host(.done) .body>.lnks,:host(.done) .foot{visibility:hidden}:host(.call) .btn:not([disabled]){animation:call 1.5s infinite}@keyframes call{50%{filter:brightness(1.18);transform:translateY(-2px)}}';
     host.shadowRoot.appendChild(css);
     if (!act) { host.inert = true; host.style.pointerEvents = 'none'; }
     const S = { settings: st, session: null, history: [], series: null, pending: null, live: { account: 'REAL', balance: bal, payout: PAY, asset: { name: 'EUR/USD', otc: true }, expiry: 60 }, lic: { ok: true, life: true }, tab: 'trade', info: {}, fields: { amount: true, buy: true, sell: true } };
     const P = {
-      S, box: $(box), look: () => (S.session ? E.view(S.session, { payout: PAY, liveBalance: null, pending: !!S.pending, maxStakePct: 0 }) : null),
+      S, host, box: $(box), look: () => (S.session ? E.view(S.session, { payout: PAY, liveBalance: null, pending: !!S.pending, maxStakePct: 0 }) : null),
       draw() { ui.render(S, P.look()); },
       start() { S.session = Object.assign(E.newSession(st, bal, Date.now(), PAY), { startedAt: Date.now() }); S.pending = null; S.history = [S.session]; S.logOpen = false; },
       add(win) { const v = P.look(), stake = S.pending ? S.pending.stake : v.stake, d = win ? r2(stake * PAY / 100) : -stake, before = S.pending ? S.pending.before : v.balance; S.pending = null; E.addTrade(S.session, { id: Math.random(), stake, result: win ? 'WIN' : 'LOSS', profit: d, payout: PAY, balanceAfter: r2(before + d), closedAt: Date.now() }); },
@@ -31,14 +31,21 @@
 
   /* first screen: a working panel. Until the visitor touches it, it plays by itself while it is on screen */
   let touched = false, visible = false, wait = 0;
-  const live = panel('live', 500, [2, 9], 'LW', (a) => {
-    const S = live.S; touched = true;
-    if (a === 'trade') { const v = live.look(); if (!S.pending && v.active && v.stake) live.open(3); }
-    else if (a === 'start' || a === 'end') live.start();
+  const once = {}, count = (k) => { if (!once[k]) { once[k] = 1; beacon('/api/hit', k); } };      // how many visitors tried the panel and finished a session
+  const say = (t) => { $('ex').textContent = t; }, fin = (t, s) => { $('fin').hidden = !t; live.host.className = t ? 'done' : ''; if (t) { $('fint').textContent = t; $('fins').textContent = s; say(''); live.S.logOpen = false; live.draw(); } };
+  const live = panel('live', 1000, [2, 9], null, (a) => {
+    const S = live.S;
+    if (!touched && a === 'trade' && S.pending) return;      // the panel was showing itself a trade: it ends first
+    touched = true;
+    if (a === 'trade') { const v = live.look(); if (!S.pending && v.active && v.stake) { live.host.className = ''; say(''); count('demo'); live.open(3); } }
+    else if (a === 'start' || a === 'end') { fin(''); live.start(); }
     else if (a === 'log') S.logOpen = !S.logOpen;
     else if (a === 'details') S.detailsOpen = !S.detailsOpen;
     live.draw();
   });
+
+  live.S.settings.targetMode = 'auto'; live.S.settings.targetValue = 50;      // half of an invented $1000
+  live.start(); live.add(false); live.add(true);
 
   /* first screen: the ring around the panel answers the cursor, the main button and every closed trade */
   const hero = $('hero'), glow = $('glow'), ring = AeraRing($('duo')), sign = (x) => (x < 0 ? '−' : '+') + usd(Math.abs(x));
@@ -60,7 +67,7 @@
     if (S.pending) {
       if (now - S.pending.openedAt >= S.pending.expiry * 1000) {
         const win = Math.random() < 0.5; live.add(win); const tr = S.session.trades.at(-1), more = live.look().active; ring.result(win, sign(tr.profit)); go(); wait = now + (more ? 1700 : 4500);
-        if (touched && !more) $('ex').innerHTML = 'Сессия закончена, панель сказала «Стоп». <a href="#pricing">Получить такую же на свой счёт</a>';
+        if (touched && !more) { count('finish'); const won = live.look().status === 'won'; setTimeout(() => { if (!live.look().active) { if (won) fin('Цель достигнута. Стоп.', 'Следующую сессию пройдите на своём счёте. Одна сессия бесплатно.'); else fin('План исчерпан. Стоп.', 'Так тоже бывает. Панель останавливает вас на лимите, который вы задали сами.'); } }, 1500); }
       }
       live.draw();
     } else if (!touched && motion && visible && now >= wait) {
@@ -68,11 +75,17 @@
       live.draw();
     }
   }, 40);
+  /* the main button hands the panel over: a fresh session, and the panel comes into view */
+  function tryHere() {
+    touched = true; fin(''); live.start(); live.draw(); live.host.className = 'call'; say('Нажмите «Купить» или «Продать». Счёт учебный.');
+    const r = $('live').getBoundingClientRect(); if (r.top < 60 || r.top + 480 > innerHeight) $('duo').scrollIntoView({ behavior: 'smooth', block: innerHeight > 700 ? 'center' : 'start' });
+  }
+  $('demo').addEventListener('click', tryHere); $('again').addEventListener('click', tryHere);
   const mouse = matchMedia('(hover:hover) and (pointer:fine)').matches;
   if (mouse) {
     hero.addEventListener('pointermove', (e) => { if (!motion) return; const r = hero.getBoundingClientRect(); hx = e.clientX - r.left; hy = e.clientY - r.top; if (!glow.classList.contains('on')) { gx = hx; gy = hy; glow.classList.add('on'); } ring.aim(hx / r.width * 2 - 1, hy / r.height * 2 - 1); ring.cursor(e.clientX, e.clientY); });
     hero.addEventListener('pointerleave', () => { ring.aim(0, 0); ring.cursor(null); glow.classList.remove('on'); });
-    const cta = hero.querySelector('[data-reg]'); cta.addEventListener('pointerenter', () => ring.hurry(true)); cta.addEventListener('pointerleave', () => ring.hurry(false));
+    const cta = $('demo'); cta.addEventListener('pointerenter', () => ring.hurry(true)); cta.addEventListener('pointerleave', () => ring.hurry(false));
     document.querySelectorAll('.price').forEach((el) => {
       el.addEventListener('pointermove', (e) => { if (!motion) return; const r = el.getBoundingClientRect(); el.classList.add('on'); el.style.setProperty('--px', e.clientX - r.left + 'px'); el.style.setProperty('--py', e.clientY - r.top + 'px'); });
       el.addEventListener('pointerleave', () => el.classList.remove('on'));
@@ -169,8 +182,8 @@
   }));
   /* trial key: one per visitor, the server gives the same one again */
   const dlg = $('tr'); let got = '', to = null;
-  function face(title, text, mode, time) {                 // mode: key, over, net, err
-    $('trh').textContent = title; $('trp').textContent = text; $('trt').textContent = time || '5:00'; $('trk').hidden = mode !== 'key'; $('tre').hidden = mode === 'key';
+  function face(title, text, mode) {                 // mode: key, over, net, err
+    $('trh').textContent = title; $('trp').textContent = text; $('trt').textContent = mode === 'over' ? '0' : '1'; $('tru').textContent = mode === 'over' ? 'пробных сессий' : 'полная сессия'; $('trk').hidden = mode !== 'key'; $('tre').hidden = mode === 'key';
     $('trb').hidden = mode === 'err'; $('trg').hidden = false; $('tra').hidden = mode !== 'err'; to.set(mode === 'key' ? 0 : -1);
   }
   async function take() {
@@ -183,17 +196,17 @@
   async function ask() { try { const q = await fetch('/api/trial', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ c: gid(true), s: src }) }); return await q.json().catch(() => ({ error: 'server' })); } catch (e) { return null; } }
   function fresh() {
     $('trc').disabled = true; $('trv').textContent = got || 'TR-····-····'; $('trs').textContent = 'Скопировать'; $('trc').classList.remove('ok');
-    face('Ваш пробный ключ', 'Время пойдёт, когда вы вставите ключ в панель на Pocket Option.', 'key');
+    face('Ваш пробный ключ', 'Одна полная сессия на вашем счёте: до цели или до конца плана. Время не ограничено.', 'key');
   }
   function show(r, again) {
     if (r && r.ok && !r.over) {
       got = r.key; $('trc').disabled = false;
-      if (r.started) $('trp').textContent = 'Ключ уже запущен: оставшееся время видно в панели на Pocket Option.';
+      if (r.started) $('trp').textContent = 'Ключ уже запущен. Закончите сессию в панели на Pocket Option.';
       if ($('trv').textContent === got) return;
       const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', t0 = performance.now();      // the letters settle one by one
       const spin = (t) => { const n = Math.floor((t - t0) / 45); $('trv').textContent = [...got].map((c, i) => (i < 3 || c === '-' || i < n ? c : abc[Math.random() * 32 | 0])).join(''); if (n <= got.length) requestAnimationFrame(spin); else $('trv').textContent = got; };
       requestAnimationFrame(spin);
-    } else if (r && r.over) face('Пробные 5\u00a0минут закончились', 'Дальше нужен полный ключ: бесплатно с депозитом от $100 на новом аккаунте или $67 навсегда.', 'over', '0:00');
+    } else if (r && r.over) face('Пробная сессия закончилась', 'Дальше нужен полный ключ: бесплатно с депозитом от $100 на новом аккаунте или $67 навсегда.', 'over');
     else if (r && r.error === 'trial_net') face('Пробных ключей больше нет', 'Из вашей сети их уже взяли несколько раз. Вы здесь впервые? Напишите нам, и мы дадим ключ.', 'net');
     else face(again ? 'Снова не получилось' : 'Не получилось выдать ключ', !r ? 'Нет связи с сайтом. Проверьте интернет и попробуйте снова.' : r.error === 'too_many' ? 'Слишком много попыток. Попробуйте через 10 минут.' : 'Ошибка на нашей стороне. Попробуйте чуть позже или напишите нам, и мы дадим ключ.', 'err');
   }

@@ -14,12 +14,16 @@ const letter=k=>`Ваш ключ AERA: ${k}\n\n1. Скачайте расшир�
 const table=(el,h,rows,none)=>{$(el).innerHTML=rows.length?'<thead><tr>'+h.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody>':`<tbody><tr><td class="empty" style="text-align:left">${none}</td></tr></tbody>`};
 function pager(n,m){const v=V[n];$('g'+n).innerHTML=m>LIM?`<span>${v.off+1}–${Math.min(v.off+LIM,m)} из ${m}</span><button class="b s" data-pg="-1" ${v.off?'':'disabled'}>Назад</button><button class="b s" data-pg="1" ${v.off+LIM<m?'':'disabled'}>Дальше</button>`:`<span>Всего: ${m}</span>`;$('g'+n).onclick=e=>{const b=e.target.closest('[data-pg]');if(b){v.off=Math.max(0,v.off+LIM*b.dataset.pg);show()}}}
 
-async function home(){const d=O,f=d.funnel,s=d.stats,pc=(a,b)=>b?Math.min(100,Math.round(a/b*100))+'% от прошлого шага':'';
-  const st=[['Нажали «Получить ключ»',f.clicks30],['Создали аккаунт',f.regs30],['Внесли депозит',f.ftds30],['Активировали ключ',f.act30]];
-  $('funnel').innerHTML=st.map((x,i)=>`<div><b>${x[1]}</b><span>${x[0]}</span>${i&&i<3?`<i>${pc(x[1],st[i-1][1])}</i>`:i===3?'<i>вместе с купленными</i>':''}</div>`).join('');
-  const tr=d.trial,ts=[['Взяли ключ',tr.taken],['Запустили в панели',tr.started],['Отработали все 5 минут',tr.over],['Получили полный ключ',tr.got]];
-  $('trial').innerHTML=ts.map((x,i)=>`<div><b>${x[1]}</b><span>${x[0]}</span>${i?`<i>${i<3?pc(x[1],ts[i-1][1]):tr.started?Math.round(x[1]/tr.started*100)+'% от запустивших':''}</i>`:''}</div>`).join('');
-  $('trnote').textContent=`Ключи, взятые на сайте за 30 дней. С одной сети: не больше ${d.trialsPerNet}.`;
+async function home(){const d=O,f=d.funnel,s=d.stats,tr=d.trial,h=d.site;
+  /* [step, people, base for the share, what the base is called] */
+  const G=[['На сайте',[['Зашли',h.visits],['Попробовали панель',h.demos,h.seen,'зашедших'],['Дошли до «Стоп»',h.finishes,h.demos,'попробовавших'],['Скачали расширение',h.downloads,h.visits,'зашедших']]],
+    ['Пробная сессия',[['Взяли пробный ключ',tr.taken,h.visits,'зашедших'],['Запустили в панели',tr.started,tr.taken,'взявших'],['Прошли сессию',tr.over,tr.started,'запустивших'],['Получили полный ключ',tr.got,tr.started,'запустивших']]],
+    ['Полный ключ',[['Нажали «Получить ключ»',f.clicks30,h.visits,'зашедших'],['Создали аккаунт',f.regs30,f.clicks30,'нажавших'],['Внесли депозит',f.ftds30,f.regs30,'создавших'],['Активировали ключ',f.act30]]]];
+  const top=Math.max(1,...G.flatMap(g=>g[1].map(x=>x[1]))),share=x=>x[2]?Math.min(100,Math.round(x[1]/x[2]*100)):null;
+  /* the weakest link: only steps that everyone from the step before could take, and only with enough people */
+  const chain=[G[0][1][1],G[0][1][2],G[1][1][1],G[1][1][2],G[2][1][1],G[2][1][2]].filter(x=>x[2]>=20).sort((a,b)=>share(a)-share(b)),low=chain[0];
+  $('funnel').innerHTML=G.map(g=>`<div class="pg"><h2>${g[0]}</h2>`+g[1].map(x=>`<div class="ps${x===low?' low':''}"><span>${x[0]}</span><b>${x[1]}</b><div><i style="width:${Math.max(x[1]?1.5:0,x[1]/top*100)}%"></i></div><em>${share(x)==null?(x[0]==='Активировали ключ'?'вместе с купленными':''):share(x)+'% от '+x[3]}</em></div>`).join('')+'</div>').join('');
+  $('trnote').textContent=low?`Слабое место: «${low[0]}», доходит ${share(low)}% от ${low[3]}.`:'Слабое место появится здесь, когда хотя бы до одного шага дойдут 20 человек.';
   const a=[],go=(t,q)=>`<button class="b s" data-go="${t}|${q}">Показать</button>`;
   if(!d.signing)a.push(['<b class="bad">Ключи не активируются</b><br><span class="mut">Нет секрета LICENSE_PRIVATE_JWK в Cloudflare.</span>','']);
   if(!d.postbacks)a.push(['<b class="bad">Депозиты не приходят</b><br><span class="mut">Нет секрета PB_TOKEN в Cloudflare.</span>','']);
@@ -71,7 +75,7 @@ const slug=t=>[...t.toLowerCase()].map(c=>TR[c]??c).join('').replace(/[^a-z0-9]+
 let sdays='30',sitems=[];
 async function sources(){const d=await api('sources?days='+sdays);if(d._s!==200)return toast('Не удалось загрузить источники',1);sitems=d.items;for(const b of $('sst').children)b.classList.toggle('on',b.dataset.s===sdays);
   const pc=(a,b)=>a&&b?`<small>${Math.min(100,Math.round(a/b*100))}%</small>`:'';
-  table('tsrc',['Источник','Зашли','Взяли пробный','Скачали','Нажали «Получить ключ»','Аккаунты','Депозиты','Сумма',''],d.items.map((r,i)=>[r.src?esc(r.title||r.src)+`<small>${esc(r.src)}</small>`:'Без метки<small>прямые заходы и старые клиенты</small>',r.visits,r.trials+pc(r.trials,r.visits),r.downloads,r.clicks+pc(r.clicks,r.visits),r.regs+pc(r.regs,r.clicks),`<span class="${r.ftds?'ok':''}">${r.ftds}</span>`+pc(r.ftds,r.regs),'$'+Math.round(r.dep),r.src?`<button class="b s" data-l="${i}">Копировать ссылку</button>`+(r.saved?` <button class="b s" data-d="${i}">Убрать</button>`:''):'']),'Пока нет ни одного источника. Создайте первую ссылку выше.')}
+  table('tsrc',['Источник','Зашли','Попробовали панель','Взяли пробный','Скачали','Нажали «Получить ключ»','Аккаунты','Депозиты','Сумма',''],d.items.map((r,i)=>[r.src?esc(r.title||({card:'Карточки результатов',panel:'Из расширения'})[r.src]||r.src)+`<small>${esc(r.src)}</small>`:'Без метки<small>прямые заходы и старые клиенты</small>',r.visits,r.demos+pc(r.demos,r.visits),r.trials+pc(r.trials,r.visits),r.downloads,r.clicks+pc(r.clicks,r.visits),r.regs+pc(r.regs,r.clicks),`<span class="${r.ftds?'ok':''}">${r.ftds}</span>`+pc(r.ftds,r.regs),'$'+Math.round(r.dep),r.src?`<button class="b s" data-l="${i}">Копировать ссылку</button>`+(r.saved?` <button class="b s" data-d="${i}">Убрать</button>`:''):'']),'Пока нет ни одного источника. Создайте первую ссылку выше.')}
 $('sname').oninput=()=>{const s=slug($('sname').value);$('sprev').textContent=s?link(s):''};
 $('smake').onsubmit=async e=>{e.preventDefault();const t=$('sname').value.trim(),s=slug(t);if(!s)return toast('Введите название',1);const d=await run('sources/add',{src:s,title:t},'Ссылка создана');if(d.ok){copy(link(s),'Ссылка создана и скопирована');$('sname').value='';$('sprev').textContent='';sources()}};
 $('sst').onclick=e=>{const b=e.target.closest('button');if(b){sdays=b.dataset.s;sources()}};
