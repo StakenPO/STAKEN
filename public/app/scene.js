@@ -26,7 +26,7 @@
     const cy = () => lerp(102, 120, v.ring);
 
     function size() {
-      const d = clamp(root.devicePixelRatio || 1, 1, 2.5) * (fluid && cv.clientWidth ? cv.clientWidth / W : 1);
+      const d = clamp((root.devicePixelRatio || 1) * (cv.currentCSSZoom || 1), 1, 3) * (fluid && cv.clientWidth ? cv.clientWidth / W : 1);
       if (d === dpr) return false;
       dpr = d; cv.width = Math.round(W * d); cv.height = Math.round(H * d);
       return true;
