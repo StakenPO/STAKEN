@@ -8,44 +8,48 @@
   self.PPLicense = { info: () => ({ lastKey: '' }), describe: () => '' };
 
   /* one panel: box id, starting balance, plan, results so far */
-  function panel(box, bal, plan, results, act) {
+  function panel(box, bal, plan, results, act, set) {
     const st = Object.assign({}, E.DEFAULT_SETTINGS, { winsNeeded: plan[0], slots: plan[1], motion: false, hideId: true });
-    const ui = PPUI.create({ act: act || (() => {}), set() {}, moved() {} }), hosts = document.querySelectorAll('#pocketpilot-host'), host = hosts[hosts.length - 1];
+    const ui = PPUI.create({ tap: (a, d, on) => { if (stg.open) prac.tap(a, d, on); }, act: act || (() => {}), set: set || (() => {}), moved() {} }), hosts = document.querySelectorAll('#pocketpilot-host'), host = hosts[hosts.length - 1];
     host.id = ''; host.style.cssText = 'all:initial;display:block'; $(box).appendChild(host);
     const css = document.createElement('style');      // window buttons make no sense on a page
-    css.textContent = '.hdr{cursor:default!important}.hdr button{display:none!important}.foot span:first-child,[data-act=ask],[data-act=change]{visibility:hidden}:host(.done) .body>.note,:host(.done) .body>.sec,:host(.done) .body>.lnks,:host(.done) .foot{visibility:hidden}:host(.call) .btn:not([disabled]){animation:call 1.5s infinite}@keyframes call{50%{filter:brightness(1.18);transform:translateY(-2px)}}';
+    css.textContent = '.hdr{cursor:default!important}:host(:not([data-full])) .hdr button,.hdr button:not([data-tab]),[data-act=csv],[data-act=card],[data-sub=license],[data-sub=page],[data-act=reset],.row:has([data-set=clickMode]),.tr:has([data-key=testMode]),.tr:has([data-key=hideId]){display:none!important}:host([data-full]) .body{max-height:none}:host([data-call]) .go:not(.dim){animation:call 1.5s infinite}.lnks{flex-wrap:wrap}[data-act=ask],:host(:not([data-full])) .foot span:first-child,:host(:not([data-full])) [data-act=change]{visibility:hidden}:host(.done) .body>.note,:host(.done) .body>.sec,:host(.done) .body>.lnks,:host(.done) .foot{visibility:hidden}:host(.call) .btn:not([disabled]){animation:call 1.5s infinite}@keyframes call{50%{filter:brightness(1.18);transform:translateY(-2px)}}';
     host.shadowRoot.appendChild(css);
     if (!act) { host.inert = true; host.style.pointerEvents = 'none'; }
     const S = { settings: st, session: null, history: [], series: null, pending: null, live: { account: 'REAL', balance: bal, payout: PAY, asset: { name: 'EUR/USD', otc: true }, expiry: 60 }, lic: { ok: true, life: true }, tab: 'trade', info: {}, fields: { amount: true, buy: true, sell: true } };
     const P = {
-      S, host, box: $(box), look: () => (S.session ? E.view(S.session, { payout: PAY, liveBalance: null, pending: !!S.pending, maxStakePct: 0 }) : null),
+      S, host, box: $(box), look: () => (S.session ? E.view(S.session, { payout: PAY, liveBalance: null, pending: !!S.pending, maxStakePct: st.maxStakePct || 0 }) : null),
       draw() { ui.render(S, P.look()); },
-      start() { S.session = Object.assign(E.newSession(st, bal, Date.now(), PAY), { startedAt: Date.now() }); S.pending = null; S.history = [S.session]; S.logOpen = false; },
+      start() { S.session = Object.assign(E.newSession(st, S.live.balance, Date.now(), PAY), { startedAt: Date.now() }); S.pending = null; S.history = [S.session]; S.logOpen = false; },
       add(win) { const v = P.look(), stake = S.pending ? S.pending.stake : v.stake, d = win ? r2(stake * PAY / 100) : -stake, before = S.pending ? S.pending.before : v.balance; S.pending = null; E.addTrade(S.session, { id: Math.random(), stake, result: win ? 'WIN' : 'LOSS', profit: d, payout: PAY, balanceAfter: r2(before + d), closedAt: Date.now() }); },
       open(sec, gone) { const v = P.look(); P.draw(); S.pending = { stake: v.stake, before: v.balance, openedAt: Date.now() - (gone || 0) * 1000, expiry: sec, phase: 'open' }; },
       calm(on) { st.motion = !on; },
+      party(t) { ui.celebrate(st.celebration, t); const c = document.body.lastElementChild; if (stg.open && c.tagName === 'CANVAS') stg.append(c); },
     };
     if (results != null) { P.start(); for (const x of results) P.add(x === 'W'); }
     return P;
   }
 
   const stg = $('stg'), chart = AeraChart($('scv')); let clock = Date.now();
+  const snd = PPSound(() => ({ on: live.S.settings.sound !== 'off', volume: live.S.settings.volume }));
   /* first screen: a working panel. Until the visitor touches it, it plays by itself while it is on screen */
   let touched = false, visible = false, wait = 0;
   const once = {}, count = (k) => { if (!once[k]) { once[k] = 1; beacon('/api/hit', k); } };      // how many visitors tried the panel and finished a session
   const say = (t) => { $('ex').textContent = t; }, fin = (t, s) => { $('fin').hidden = !t; live.host.className = t ? 'done' : ''; if (t) { $('fint').textContent = t; $('fins').textContent = s; say(''); live.S.logOpen = false; live.draw(); if (stg.open) setTimeout(() => stg.scrollTo({ top: stg.scrollHeight, behavior: 'smooth' }), 60); } else stg.scrollTop = 0; };
   const live = panel('live', 1000, [2, 9], null, (a, d) => {
     const S = live.S;
+    if (stg.open && prac.act(a, d)) return;
     if (!touched && a === 'trade' && S.pending) return;      // the panel was showing itself a trade: it ends first
     touched = true;
-    if (a === 'trade') { const v = live.look(); if (!S.pending && v.active && v.stake) { live.host.className = ''; say(''); count('demo'); live.open(stg.open ? 5 : 3); if (stg.open) chart.open(d.side, 5, usd(S.pending.stake)); } }
+    if (a === 'trade') { const v = live.look(); if (!S.pending && v.active && v.stake) { live.host.className = ''; say(''); count('demo'); live.open(stg.open ? 5 : 3); if (stg.open) { S.pending.side = d.side; chart.open(d.side, 5, usd(S.pending.stake)); snd.play('open'); } } }
     else if (a === 'start' || a === 'end') { fin(''); chart.reset(); live.start(); }
     else if (a === 'log') S.logOpen = !S.logOpen;
     else if (a === 'details') S.detailsOpen = !S.detailsOpen;
     live.draw();
-  });
+  }, (k, v) => { if (stg.open) prac.set(k, v); });
 
   live.S.live.account = 'DEMO'; live.S.settings.targetMode = 'auto'; live.S.settings.targetValue = 50;      // half of an invented $1000
+  const prac = AeraPractice(live, PAY, { snd, store, clear() { fin(''); chart.reset(); live.host.className = ''; }, balance: bal, top() { stg.scrollTo({ top: 0, behavior: 'smooth' }); } });
   live.start(); live.add(false); live.add(true);
 
   /* first screen: the ring around the panel answers the cursor, the main button and every closed trade */
@@ -65,11 +69,11 @@
   setInterval(() => {
     const S = live.S, now = Date.now(), gone = now - clock; clock = now;
     if (document.hidden) return;
-    if (stg.open || chart.busy()) chart.tick(gone);
+    if (stg.open || chart.busy()) chart.tick(gone); if (stg.open) prac.tick(); else if (touched && !S.pending) live.draw();
     if (S.pending) {
       if (now - S.pending.openedAt >= S.pending.expiry * 1000) {
-        const win = chart.busy() ? chart.close() : Math.random() < 0.5; live.add(win); const tr = S.session.trades.at(-1), more = live.look().active; chart.label(sign(tr.profit)); bal(); if (!stg.open) { ring.result(win, sign(tr.profit)); go(); } wait = now + (more ? 1700 : 4500);
-        if (touched && !more) { count('finish'); const won = live.look().status === 'won'; setTimeout(() => { if (!live.look().active) { if (won) fin('Цель достигнута. Стоп.', 'Следующую сессию пройдите на своём счёте. Одна сессия бесплатно.'); else fin('План исчерпан. Стоп.', 'Так тоже бывает. Панель останавливает вас на лимите, который вы задали сами.'); } }, 1500); }
+        const win = chart.busy() ? chart.close() : Math.random() < 0.5; live.add(win); const tr = S.session.trades.at(-1), more = live.look().active; chart.label(sign(tr.profit)); if (stg.open) { prac.closed(); const v = live.look(); if (v.status === 'won') live.party(sign(v.pl)); snd.play(v.active ? (win ? 'win' : 'loss') : v.status === 'won' ? 'complete' : 'over', v.active && win ? v.wins - 1 : 0); } bal(); if (!stg.open) { ring.result(win, sign(tr.profit)); go(); } wait = now + (more ? 1700 : 4500);
+        if (touched && !more) { count('finish'); const won = live.look().status === 'won', cur = S.session; setTimeout(() => { if (S.session === cur) { if (stg.open && S.settings.autoContinue && won) prac.begin(); else if (won) fin('Цель достигнута. Стоп.', 'Следующую сессию пройдите на своём счёте. Одна сессия бесплатно.'); else fin('План исчерпан. Стоп.', 'Так тоже бывает. Панель останавливает вас на лимите, который вы задали сами.'); } }, 1500); }
       }
       live.draw();
     } else if (!touched && motion && visible && now >= wait) {
@@ -79,28 +83,31 @@
   }, 40);
   /* the main button hands the panel over: a fresh session, and the panel comes into view */
   function tryHere() {
-    touched = true; fin(''); chart.reset(); live.start(); live.draw(); live.host.className = 'call'; say('Цена пойдёт вверх или вниз за 5 секунд?'); bal();
-    if (!stg.open) rise();
+    touched = true; if (stg.open) prac.begin(); else rise();
   }
-  function bal() { const v = live.look(); if (v) $('sbal').textContent = usd(v.balance); }
+  let seen = null, run = 0;      // the balance counts up or down to its new value
+  function bal() {
+    const v = live.look(), to = v ? v.balance : live.S.live.balance, from = seen == null || !stg.open ? to : seen, t0 = performance.now(); if (to === seen && stg.open) return; seen = to; cancelAnimationFrame(run);
+    const f = (t) => { const k = from === to ? 1 : Math.min(1, Math.max(0, (t - t0) / 600)); $('sbal').textContent = usd(r2(to + (from - to) * Math.pow(1 - k, 3))); if (k < 1) run = requestAnimationFrame(f); }; f(t0);
+  }
   /* the panel flies from its place on the first screen to the chart and back */
   const box = $('live'), seat = $('seat');
   function size() {      // as large as the window allows
     const h = innerHeight, w = innerWidth, wide = w > 1000, sc = Math.max(170, Math.min(300, h - 530));
-    seat.style.setProperty('--z', wide ? Math.max(0.8, Math.min(1.16, (h - 48) / 545)).toFixed(3) : Math.max(0.78, Math.min(1, (w - 20) / 342, (h - 30 - sc) / 470)).toFixed(3)); stg.style.setProperty('--sc', sc + 'px');
+    seat.style.setProperty('--z', wide ? Math.max(0.8, Math.min(1.16, (h - 48) / 640)).toFixed(3) : Math.max(0.78, Math.min(1, (w - 20) / 342, (h - 30 - sc) / 470)).toFixed(3)); stg.style.setProperty('--sc', sc + 'px');
   }
   const fly = (el, from, ms) => { const to = el.getBoundingClientRect(); if (!to.width || !from.width) return; el.animate([{ transformOrigin: '0 0', transform: `translate(${from.left - to.left}px,${from.top - to.top}px) scale(${from.width / to.width})` }, { transformOrigin: '0 0', transform: 'none' }], { duration: ms, easing: 'cubic-bezier(.2,.9,.25,1)' }); };
   function rise() {
-    const from = box.getBoundingClientRect(); size(); $('duo').classList.add('been'); document.documentElement.classList.add('play-on');
-    seat.append(box, $('fin')); $('sc').append($('ex')); stg.showModal(); stg.focus({ preventScroll: true }); stg.scrollTop = 0; chart.show(true); fly(seat, from, 750);
+    const from = box.getBoundingClientRect(); prac.enter(); bal(); size(); $('duo').classList.add('been'); document.documentElement.classList.add('play-on');
+    seat.append(box, $('fin')); $('cex').append($('ex')); stg.showModal(); stg.focus({ preventScroll: true }); stg.scrollTop = 0; chart.show(true); fly(seat, from, 850); snd.whoosh();
   }
   stg.addEventListener('close', () => {
-    const from = seatRect; seatRect = null; chart.show(false); document.documentElement.classList.remove('play-on'); $('duo').append(box); $('duo').after($('ex'), $('fin')); say(''); live.host.className = $('fin').hidden ? '' : 'done'; live.draw(); go();
-    if (from) fly(box, from, 600);
+    const from = seatRect; seatRect = null; stg.classList.remove('bye'); chart.show(false); prac.leave(); document.documentElement.classList.remove('play-on'); $('duo').append(box); $('duo').after($('ex'), $('fin')); say(''); live.host.className = $('fin').hidden ? '' : 'done'; live.draw(); go();
+    if (from) fly(box, from, 700);
   });
-  let seatRect = null; const leave = () => { seatRect = box.getBoundingClientRect(); stg.close(); };
+  let seatRect = null; const leave = () => { if (stg.classList.contains('bye')) return; stg.classList.add('bye'); snd.whoosh(true); setTimeout(() => { if (stg.open) { seatRect = box.getBoundingClientRect(); stg.close(); } }, 240); };
   $('stx').addEventListener('click', leave); stg.addEventListener('cancel', (e) => { e.preventDefault(); leave(); });
-  stg.addEventListener('mousedown', (e) => { if (e.target === stg) leave(); }); addEventListener('resize', () => { if (stg.open) size(); });
+  addEventListener('resize', () => { if (stg.open) size(); });
   $('demo').addEventListener('click', tryHere); $('again').addEventListener('click', tryHere);
   const mouse = matchMedia('(hover:hover) and (pointer:fine)').matches;
   if (mouse) {

@@ -1,7 +1,7 @@
 /* AERA – panel UI (Shadow DOM so the site's CSS can't touch it). */
 (function (root) {
   'use strict';
-  const VERSION = '1.10.0';
+  const VERSION = '1.11.0';
   const BRAND = 'AERA';
   let sub = null, adj = false;      // open settings page; plan controls open
 
@@ -87,9 +87,9 @@
   .sec.pri:hover{filter:brightness(1.1)}.sec.pri[disabled]{background:var(--c2);color:var(--mut2);cursor:default;filter:none;box-shadow:none}
   .sec.go{position:sticky;bottom:-16px;z-index:2;box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 0 0 6px var(--bg),0 -14px 18px 6px var(--bg)}.sec.go[disabled]{box-shadow:none}
   .sec.dim{height:54px;border-radius:16px;color:var(--gold);font-size:16px;font-weight:600}
-  .btn,.sec,.pbtn,.prow,.ib,.lang{transition:background-color .15s,filter .15s,color .15s}
-  .btn:active,.sec:active{transform:translateY(1px)}
-  .lnks{display:flex;justify-content:space-between;gap:14px}
+  .btn,.sec,.pbtn,.prow,.ib,.lang,.lnk{transition:background-color .2s,filter .2s,color .2s,transform .25s cubic-bezier(.2,.9,.3,1.4)}
+  .btn:active,.sec:active{transform:scale(.965);transition-duration:.2s,.2s,.2s,.06s}.lnk:hover{color:var(--txt)}
+  .lnks{display:flex;justify-content:space-between;gap:2px 14px;flex-wrap:wrap}
   .lnk{background:none;border:0;color:var(--mut);font-size:13px;cursor:pointer;padding:3px 0;white-space:nowrap}
   .lnk:hover{color:var(--txt)}.lnk[disabled]{opacity:.4;cursor:default}
 
@@ -143,7 +143,7 @@
   .lic input{height:46px;font-size:14px;font-weight:600;text-transform:uppercase}
   .keyrow{display:grid;grid-template-columns:1fr auto;gap:8px}.keybox{background:var(--c2);border-radius:10px;padding:0 12px;font:600 13px/40px ui-monospace,Consolas,monospace}.chg{width:auto}
   .foot{color:var(--mut2);font-size:11.5px;padding:0 18px 13px;display:flex;justify-content:flex-end}
-  @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+  :host([data-calm]) *{transition:none!important;animation:none!important}
   `;
 
   const ICON_LANG = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.9 5.6 3.9 9s-1.3 6.4-3.9 9c-2.6-2.6-3.9-5.6-3.9-9S9.4 5.6 12 3z"/></svg>';
@@ -165,6 +165,7 @@
 
     shadow.addEventListener('click', (e) => {
       const el = e.target.closest('[data-act]');
+      if (el && h.tap && e.isTrusted) h.tap(el.dataset.act, el.dataset, el.classList.contains('on'));
       if (el && el.dataset.act === 'adj') { adj = !adj; render(lastS, lastV); return; }
       if (el && (el.dataset.act === 'sub' || el.dataset.act === 'subBack')) { sub = el.dataset.act === 'sub' ? el.dataset.sub : null; lastKey = ''; render(lastS, lastV); return; }
       if (el && el.dataset.act === 'tab') sub = null;
@@ -245,13 +246,33 @@
     let lastKey = '', lastTab = '', prevPresetsOpen = false, prevReport = false;
     let lastS = null, lastV = null;
     const scene = root.PPScene.create();
+    /* The panel is written anew on every change. To the eye it should flow: the height glides, new blocks rise in, switches slide. */
+    const sig = (e) => e.className.replace(/\b(on|dim|pri|sel|err)\b/g, '').trim() + '|' + (e.dataset.act || '');
+    function snap() {
+      const b = rootEl.querySelector('.body'), sw = {}; rootEl.querySelectorAll('.sw[data-key]').forEach((e) => { sw[e.dataset.key] = e.classList.contains('on'); });
+      return { h: rootEl.offsetHeight, body: !!b, kids: new Set(b ? [...b.children].map(sig) : []), sub: b && b.querySelector('.subh') ? b.querySelector('.subh').textContent : '', sw, over: !!rootEl.querySelector('.over') };
+    }
+    let grow = null; const EASE = 'cubic-bezier(.2,.85,.25,1)';
+    function glide(p) {
+      try {
+        const run = grow && grow.playState === 'running' ? shownH() : p.h; if (grow) grow.cancel();
+        const h = rootEl.offsetHeight; if (run && Math.abs(h - run) > 2) { grow = rootEl.animate([{ height: run + 'px' }, { height: h + 'px' }], { duration: 360, easing: EASE }); }
+        const b = rootEl.querySelector('.body'), now = b && b.querySelector('.subh') ? b.querySelector('.subh').textContent : '';
+        if (b && p.body && now !== p.sub) { const dx = !now || (p.sub && b.querySelector('.nav')) ? -18 : 18; b.animate([{ opacity: 0, transform: `translateX(${dx}px)` }, { opacity: 1, transform: 'none' }], { duration: 300, easing: EASE }); }
+        else if (b && p.body) { let n = 0; for (const e of b.children) if (!p.kids.has(sig(e)) && !e.classList.contains('stage')) e.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 340, delay: 35 * n++, easing: EASE, fill: 'backwards' }); }
+        for (const e of rootEl.querySelectorAll('.sw[data-key]')) { const on = e.classList.contains('on'); if (e.dataset.key in p.sw && p.sw[e.dataset.key] !== on) e.animate([{ left: on ? '3px' : '19px' }, { left: on ? '19px' : '3px' }], { duration: 240, easing: 'cubic-bezier(.3,1.4,.5,1)', pseudoElement: '::after' }); }
+        const o = rootEl.querySelector('.over'); if (o && !p.over) o.animate([{ opacity: 0, transform: 'translateY(26px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: EASE });
+      } catch (e) { /* only looks */ }
+    }
+    let hSeen = 0; const shownH = () => hSeen;
     function render(S, V) {
       lastS = S; lastV = V;
-      scene.setCalm(!motionOn(S));
+      scene.setCalm(!motionOn(S)); host.toggleAttribute('data-calm', !motionOn(S));
       if (shadow.querySelector('.stage')) { const m = sceneModel(S, V); if (m) scene.update(m); }
       const focusInside = shadow.activeElement && /INPUT|SELECT/.test(shadow.activeElement.tagName);
       if (focusInside || (held && Date.now() - held < 1000)) return;
       const html = S.minimized ? mini(S, V) : full(S, V);
+      hSeen = rootEl.offsetHeight;
       const key = (root.PPI18n ? root.PPI18n.getLang() : 'en') + '|' + html;
       if (key === lastKey) return;
       lastKey = key;
@@ -260,20 +281,21 @@
       const bodyScroll = oldBody && lastTab === S.tab ? oldBody.scrollTop : 0;
       const tabChanged = lastTab && lastTab !== S.tab;
       lastTab = S.tab;
-      rootEl.innerHTML = html;
+      const before = snap(); rootEl.innerHTML = html;
       if (root.PPI18n) root.PPI18n.apply(rootEl);
       if (wasMini !== S.minimized) { wasMini = S.minimized; setPos(saved); fit(); }
       const stage = shadow.querySelector('.stage'), model = stage && sceneModel(S, V);
       if (stage) { stage.appendChild(scene.el); if (model) scene.update(model); scene.kick(); }
       const box = shadow.querySelector('.cardbox'); if (box && S.card) box.appendChild(S.card.canvas);
       /* one-shot animations: they run only when the state flips, never on a normal refresh */
-      const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const calm = !motionOn(S);
       const pop = (el, from) => { if (el && !calm && el.animate) { try { el.animate([from, { opacity: 1, transform: 'none' }], { duration: 190, easing: 'cubic-bezier(.2,.8,.2,1)' }); } catch (e) { /* ignore */ } } };
       if (S.presetsOpen && !prevPresetsOpen) pop(shadow.querySelector('.plist'), { opacity: 0, transform: 'translateY(-6px)' });
       if (tabChanged) pop(shadow.querySelector('.body'), { opacity: 0, transform: 'translateY(4px)' });
       if (S.report && !prevReport) pop(shadow.querySelector('.acc'), { opacity: 0, transform: 'translateY(-6px)' });
       prevPresetsOpen = !!S.presetsOpen; prevReport = !!S.report;
       const nb = shadow.querySelector('.body'); if (nb) nb.scrollTop = bodyScroll;
+      if (!calm) glide(before);
       const lg = shadow.querySelector('.log'); if (lg) lg.scrollTop = scroll;
     }
 
