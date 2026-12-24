@@ -238,7 +238,7 @@
   /* a plain "get a key" shows both ways to get it; the cards answer even when they are already on screen */
   document.querySelectorAll('[data-price]').forEach((b) => b.addEventListener('click', (e) => {
     e.preventDefault(); drop();
-    setTimeout(() => { $('pricing').scrollIntoView({ behavior: 'smooth' }); setTimeout(() => document.querySelectorAll('.price').forEach((x, i) => x.animate([{ translate: '0 0' }, { translate: '0 -12px' }, { translate: '0 0' }], { duration: 650, delay: i * 130, easing: 'ease-in-out' })), 500); }, 30);
+    setTimeout(() => { AeraScroll.to($('pricing')); setTimeout(() => document.querySelectorAll('.price').forEach((x, i) => x.animate([{ translate: '0 0' }, { translate: '0 -12px' }, { translate: '0 0' }], { duration: 650, delay: i * 130, easing: 'ease-in-out' })), 500); }, 30);
   }));
   /* trial key: one per visitor, the server gives the same one again */
   const dlg = $('tr'); let got = '', to = null;
