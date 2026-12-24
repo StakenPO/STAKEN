@@ -1,7 +1,7 @@
 /* AERA – panel UI (Shadow DOM so the site's CSS can't touch it). */
 (function (root) {
   'use strict';
-  const VERSION = '1.11.0';
+  const VERSION = '1.12.0';
   const BRAND = 'AERA';
   let sub = null, adj = false;      // open settings page; plan controls open
 
@@ -14,7 +14,7 @@
   const CSS = `
   :host{all:initial}
   *{box-sizing:border-box;margin:0;padding:0}
-  #root{--bg:#0B0E1A;--c1:#101427;--c2:#141930;--c3:#1E2542;--line:#1D233D;--line2:#262D4A;--txt:#EEF1FF;--txt2:#C3CAE6;--mut:#949DBD;--mut2:#69729A;--ice:#9DB2FF;--grn:#4ADEA8;--red:#FF6B7A;--gold:#F0C987;--ink:#0B0E1A;
+  #root{--bg:#0B0E1A;--c1:#101427;--c2:#141930;--c3:#1E2542;--line:#1D233D;--line2:#262D4A;--txt:#EEF1FF;--txt2:#C3CAE6;--mut:#949DBD;--mut2:#8790B8;--ice:#9DB2FF;--grn:#4ADEA8;--red:#FF6B7A;--gold:#F0C987;--ink:#0B0E1A;
     width:342px;background:radial-gradient(420px 330px at 12% -4%,#1D2650 0,#121733 42%,transparent 78%) var(--bg);color:var(--txt);border:1px solid var(--line2);border-radius:22px;
     box-shadow:0 34px 80px -24px rgba(3,5,14,.95),inset 0 1px 0 rgba(238,241,255,.09);font:400 14px/1.4 Onest,"Segoe UI",system-ui,sans-serif;
     position:relative;overflow:hidden;user-select:none;font-variant-numeric:tabular-nums}
@@ -37,17 +37,17 @@
   /* free trial */
   .trial{padding:0 18px 6px}
   .trial .trl{display:flex;align-items:center;gap:7px;margin-top:6px;font-size:12px;color:var(--mut)}.trial .trl b{color:var(--txt)}
-  .trial .tl2{margin-left:auto;background:none;border:0;color:var(--txt);font-weight:600;cursor:pointer;text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:3px}
+  .trial .tl2{margin:-8px 0 -8px auto;min-height:32px;background:none;border:0;color:var(--txt);font-weight:600;cursor:pointer;text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:3px}
 
   /* the stage */
   .body{padding:0 18px 16px;display:flex;flex-direction:column;gap:12px;max-height:calc(100vh - 170px);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none}
   .body>*{flex-shrink:0}
   .stage{position:relative;height:240px;margin:0 -18px 0}
   .stage canvas{position:absolute;left:0;top:0}
-  .cap{position:absolute;left:0;right:0;top:126px;z-index:1;text-align:center;font-size:13px;color:var(--mut);pointer-events:none}
+  .cap{position:absolute;left:0;right:0;top:118px;z-index:1;text-align:center;font-size:13px;color:var(--mut);pointer-events:none}
   .won .cap{top:148px}
   .cap b{color:var(--txt);font-weight:600;margin-left:4px}
-  .line{display:block;width:100%;text-align:center;background:none;border:0;cursor:pointer;color:var(--txt2);font-size:14px;margin-top:-2px}
+  .line{min-height:32px;display:block;width:100%;text-align:center;background:none;border:0;cursor:pointer;color:var(--txt2);font-size:14px;margin:-8px 0 -6px}
   .line:hover{color:var(--txt)}
   .r{color:var(--red)!important}.g{color:var(--grn)!important}
   .kv{border-top:1px solid var(--line)}
@@ -78,7 +78,7 @@
   .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .btn{height:54px;border-radius:16px;border:0;font-size:16px;font-weight:600;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.35)}
   .btn.buy{background:var(--grn);color:var(--ink)}.btn.sell{background:var(--red);color:var(--ink)}
-  .btn small{display:block;font-size:11.5px;font-weight:500;opacity:.75;line-height:1.2}
+  .btn small{display:block;font-size:12px;font-weight:500;opacity:.75;line-height:1.2}
   .cardbox canvas{display:block;width:100%;border-radius:18px}
   .btn:hover{filter:brightness(1.1)}.btn[disabled]{background:var(--c2);color:var(--mut2);cursor:default;filter:none;box-shadow:none}
   .sec{height:40px;border-radius:13px;border:0;background:var(--c2);color:var(--txt);cursor:pointer;width:100%;padding:0 12px;font-weight:500}
@@ -87,15 +87,16 @@
   .sec.pri:hover{filter:brightness(1.1)}.sec.pri[disabled]{background:var(--c2);color:var(--mut2);cursor:default;filter:none;box-shadow:none}
   .sec.go{position:sticky;bottom:-16px;z-index:2;box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 0 0 6px var(--bg),0 -14px 18px 6px var(--bg)}.sec.go[disabled]{box-shadow:none}
   .sec.dim{height:54px;border-radius:16px;color:var(--gold);font-size:16px;font-weight:600}
-  .btn,.sec,.pbtn,.prow,.ib,.lang,.lnk{transition:background-color .2s,filter .2s,color .2s,transform .25s cubic-bezier(.2,.9,.3,1.4)}
-  .btn:active,.sec:active{transform:scale(.965);transition-duration:.2s,.2s,.2s,.06s}.lnk:hover{color:var(--txt)}
-  .lnks{display:flex;justify-content:space-between;gap:2px 14px;flex-wrap:wrap}
-  .lnk{background:none;border:0;color:var(--mut);font-size:13px;cursor:pointer;padding:3px 0;white-space:nowrap}
+  .btn,.sec,.pbtn,.prow,.ib,.lang,.lnk{transition:background-color .18s,filter .18s,color .18s,transform .16s cubic-bezier(.23,1,.32,1)}
+  .btn:active,.sec:active,.way:active{transform:scale(.97)}.ib:active,.back:active{transform:scale(.92)}
+  button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--ice);outline-offset:2px}::selection{background:rgba(157,178,255,.35)}.lnk:hover{color:var(--txt)}
+  .lnks{display:flex;justify-content:space-between;gap:0 14px;flex-wrap:wrap;margin:-4px 0}
+  .lnk{background:none;border:0;color:var(--mut);font-size:13px;cursor:pointer;min-height:32px;padding:0;white-space:nowrap}
   .lnk:hover{color:var(--txt)}.lnk[disabled]{opacity:.4;cursor:default}
 
   /* messages */
-  .warn{border-left:2px solid var(--gold);color:#F3DDB4;padding:3px 0 3px 11px;font-size:12.5px}
-  .warn.err{border-color:var(--red);color:#FFB0B6}
+  .warn{border-radius:12px;background:rgba(240,201,135,.1);color:#F3DDB4;padding:9px 12px;font-size:13px;line-height:1.4;text-wrap:pretty}
+  .warn.err{background:rgba(255,107,122,.12);color:#FFB9BF}
   .note{font-size:15px;font-weight:600}
 
   /* compact mode */
@@ -117,11 +118,11 @@
 
   /* settings and licence */
   .subh{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:600;padding:2px 0 4px}
-  .back{width:30px;height:30px;border-radius:9px;border:0;background:var(--c2);cursor:pointer;font-size:17px;line-height:1}.back:hover{background:var(--c3)}
+  .back{width:30px;height:30px;border-radius:9px;border:0;background:var(--c2);cursor:pointer;display:grid;place-items:center;transition:background-color .18s,transform .16s cubic-bezier(.23,1,.32,1)}.back:hover{background:var(--c3)}
   .nav{display:flex;align-items:center;justify-content:space-between;width:100%;padding:13px 0;background:none;border:0;border-bottom:1px solid var(--line);font-size:15px;font-weight:600;cursor:pointer;text-align:left}
-  .nav small{display:block;color:var(--mut);font-size:12.5px;font-weight:400;margin-top:1px}.nav i{font-style:normal;color:var(--mut2);font-size:20px;transition:transform .15s}.nav:hover i{color:var(--txt);transform:translateX(3px)}
+  .nav small{display:block;color:var(--mut);font-size:12.5px;font-weight:400;margin-top:1px}.nav>svg{color:var(--mut2);transition:transform .18s cubic-bezier(.23,1,.32,1),color .18s}.nav:hover>svg{color:var(--txt);transform:translateX(3px)}.chev{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.wi{display:inline-block;width:14px;height:14px;margin-left:6px;vertical-align:-2px;fill:none;stroke:var(--gold);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
   .lbl{font-size:13px;font-weight:600;color:var(--txt2)}
-  .row{display:grid;grid-template-columns:1fr 116px;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}.row small{display:block;color:var(--mut);font-size:11.5px}
+  .row{display:grid;grid-template-columns:1fr 116px;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}.row small{display:block;color:var(--mut);font-size:12px}
   .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}.seg .sec{padding:0 6px;font-size:12.5px;height:auto;min-height:40px}.seg .sec.on{background:var(--ice);color:var(--ink)}
   .tr{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}.tl{flex:1}
   .ibtn{width:16px;height:16px;border-radius:50%;border:1px solid var(--mut2);background:none;color:var(--mut);font-size:10px;line-height:1;cursor:pointer;margin-left:7px}
@@ -136,16 +137,17 @@
   .beads{display:flex;justify-content:center;gap:7px;padding:10px 0 4px}.beads i{width:24px;height:24px;border-radius:50%;background:radial-gradient(circle at 38% 28%,#fff 0,#C9D3FF 16%,#5B6AA8 60%,#2B3358);animation:bead .5s both cubic-bezier(.2,.9,.3,1.3)}
   .beads .w{background:radial-gradient(circle at 38% 28%,#EFFFF8 0,#8FF0CB 16%,#2FA87C 62%,#17604A);box-shadow:0 5px 16px -4px rgba(74,222,168,.6)}.beads .l{background:radial-gradient(circle at 38% 28%,#FFF1F2 0,#FFB0B8 16%,#D24656 62%,#7A2430);box-shadow:0 5px 16px -4px rgba(255,107,122,.55)}
   @keyframes bead{from{opacity:0;transform:translateY(10px) scale(.4)}}
-  .way{display:block;width:100%;border:0;border-radius:16px;padding:14px 16px;background:var(--c2);color:var(--txt);cursor:pointer;text-align:center;font:inherit;transition:filter .15s}.way:hover{filter:brightness(1.1)}
+  .way{display:block;width:100%;border:0;border-radius:16px;padding:14px 16px;background:var(--c2);color:var(--txt);cursor:pointer;text-align:center;font:inherit;transition:filter .18s,transform .16s cubic-bezier(.23,1,.32,1)}.way:hover{filter:brightness(1.1)}
   .way b{display:block;font-size:16px;font-weight:600}.way span{display:block;font-size:12.5px;color:var(--mut);margin-top:2px}
   .way.main{background:var(--ice);color:var(--ink);box-shadow:inset 0 1px 0 rgba(255,255,255,.4)}.way.main span{color:var(--ink);opacity:.78}
   .lic{display:flex;flex-direction:column;gap:9px}.lic .st{font-size:16px;font-weight:600}.lic .st.no{color:var(--red)}
   .lic input{height:46px;font-size:14px;font-weight:600;text-transform:uppercase}
   .keyrow{display:grid;grid-template-columns:1fr auto;gap:8px}.keybox{background:var(--c2);border-radius:10px;padding:0 12px;font:600 13px/40px ui-monospace,Consolas,monospace}.chg{width:auto}
-  .foot{color:var(--mut2);font-size:11.5px;padding:0 18px 13px;display:flex;justify-content:flex-end}
+  .foot{color:var(--mut2);font-size:12px;padding:0 18px 13px;display:flex;justify-content:flex-end}
   :host([data-calm]) *{transition:none!important;animation:none!important}
   `;
 
+  const NEXT = '<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg>', BACK = '<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.500L5.500 8 10 12.500"/></svg>';
   const ICON_LANG = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.9 5.6 3.9 9s-1.3 6.4-3.9 9c-2.6-2.6-3.9-5.6-3.9-9S9.4 5.6 12 3z"/></svg>';
   const ICON_SET = '<svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg>';
   const MARK = '<svg viewBox="0 0 24 20" fill="none"><ellipse cx="12" cy="10" rx="10" ry="5.600" transform="rotate(-20 12 10)" stroke="currentColor" stroke-width="2"/><circle cx="7.600" cy="15.200" r="4" fill="#9DB2FF" stroke="#121733" stroke-width="1.600"/></svg>';
@@ -252,15 +254,15 @@
       const b = rootEl.querySelector('.body'), sw = {}; rootEl.querySelectorAll('.sw[data-key]').forEach((e) => { sw[e.dataset.key] = e.classList.contains('on'); });
       return { h: rootEl.offsetHeight, body: !!b, kids: new Set(b ? [...b.children].map(sig) : []), sub: b && b.querySelector('.subh') ? b.querySelector('.subh').textContent : '', sw, over: !!rootEl.querySelector('.over') };
     }
-    let grow = null; const EASE = 'cubic-bezier(.2,.85,.25,1)';
+    let grow = null; const EASE = 'cubic-bezier(.23,1,.32,1)';
     function glide(p) {
       try {
         const run = grow && grow.playState === 'running' ? shownH() : p.h; if (grow) grow.cancel();
-        const h = rootEl.offsetHeight; if (run && Math.abs(h - run) > 2) { grow = rootEl.animate([{ height: run + 'px' }, { height: h + 'px' }], { duration: 360, easing: EASE }); }
+        const h = rootEl.offsetHeight; if (run && Math.abs(h - run) > 2) { grow = rootEl.animate([{ height: run + 'px' }, { height: h + 'px' }], { duration: 300, easing: EASE }); }
         const b = rootEl.querySelector('.body'), now = b && b.querySelector('.subh') ? b.querySelector('.subh').textContent : '';
-        if (b && p.body && now !== p.sub) { const dx = !now || (p.sub && b.querySelector('.nav')) ? -18 : 18; b.animate([{ opacity: 0, transform: `translateX(${dx}px)` }, { opacity: 1, transform: 'none' }], { duration: 300, easing: EASE }); }
-        else if (b && p.body) { let n = 0; for (const e of b.children) if (!p.kids.has(sig(e)) && !e.classList.contains('stage')) e.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 340, delay: 35 * n++, easing: EASE, fill: 'backwards' }); }
-        for (const e of rootEl.querySelectorAll('.sw[data-key]')) { const on = e.classList.contains('on'); if (e.dataset.key in p.sw && p.sw[e.dataset.key] !== on) e.animate([{ left: on ? '3px' : '19px' }, { left: on ? '19px' : '3px' }], { duration: 240, easing: 'cubic-bezier(.3,1.4,.5,1)', pseudoElement: '::after' }); }
+        if (b && p.body && now !== p.sub) { const dx = !now || (p.sub && b.querySelector('.nav')) ? -18 : 18; b.animate([{ opacity: 0, transform: `translateX(${dx}px)` }, { opacity: 1, transform: 'none' }], { duration: 240, easing: EASE }); }
+        else if (b && p.body) { let n = 0; for (const e of b.children) if (!p.kids.has(sig(e)) && !e.classList.contains('stage')) e.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 260, delay: 30 * n++, easing: EASE, fill: 'backwards' }); }
+        for (const e of rootEl.querySelectorAll('.sw[data-key]')) { const on = e.classList.contains('on'); if (e.dataset.key in p.sw && p.sw[e.dataset.key] !== on) e.animate([{ left: on ? '3px' : '19px' }, { left: on ? '19px' : '3px' }], { duration: 180, easing: EASE, pseudoElement: '::after' }); }
         const o = rootEl.querySelector('.over'); if (o && !p.over) o.animate([{ opacity: 0, transform: 'translateY(26px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: EASE });
       } catch (e) { /* only looks */ }
     }
@@ -356,7 +358,7 @@
   }
 
   function mini(S, V) {
-    const txt = (S.lic && !S.lic.ok ? 'License' : S.lic && S.lic.trial && !V ? root.PPLicense.describe(S.lic) : V && V.active ? usd(V.stake) : V ? signed(V.pl) : 'Ready') + (lowPayout(S) ? ' \u26A0' : '');
+    const txt = (S.lic && !S.lic.ok ? 'License' : S.lic && S.lic.trial && !V ? root.PPLicense.describe(S.lic) : V && V.active ? usd(V.stake) : V ? signed(V.pl) : 'Ready') + (lowPayout(S) ? '<svg class="wi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4L2.8 20h18.4zM12 10v4.5M12 17.4v.1"/></svg>' : '');
     return `<div class="mini hdr"><div class="logo">${MARK}</div><b>${txt}</b><span class="sub" style="flex:1">${S.live.account || ''}</span>
       <button class="ib" data-act="minimize" title="Open" aria-label="Open"><svg viewBox="0 0 24 24"><path d="M8 5h11v11M19 5L6 18"/></svg></button>${CLOSE}</div>`;
   }
@@ -449,7 +451,7 @@
       : L.reason === 'device_limit' || L.reason === 'unknown_device' ? 'This license is not active on this device. Enter your key again.'
       : 'Enter the key you received from the seller to unlock AERA.';
     if (L.reason === 'checking') return '<div class="body"><div class="hero"><div class="lbl">Checking the license\u2026</div></div></div>';
-    const back = L.ok ? '<div class="subh"><button class="back" data-act="licOpen" aria-label="Back">\u2039</button>License</div>' : '';
+    const back = L.ok ? '<div class="subh"><button class="back" data-act="licOpen" aria-label="Back">${BACK}</button>License</div>' : '';
     return `<div class="body">${back}${L.ok ? '' : `<div class="hero"><div class="lbl">License required</div>`}
       <div class="sub" style="margin-top:6px">${sub}</div>${L.ok ? '' : '</div>'}${licBlock(S, 'License')}
       ${L.ok ? '' : '<div class="sub" style="text-align:center">Telegram: <a class="tg" href="https://t.me/AERA_m" target="_blank" rel="noopener noreferrer">@AERA_m</a></div>'}</div>`;
@@ -509,7 +511,7 @@
   const lowPayout = (S) => S.live.payout != null && S.live.payout < (Number(S.settings.minPayout) || 0);
   function payoutWarn(S) {
     if (!lowPayout(S)) return '';
-    return `<div class="warn">\u26A0 Payout is ${S.live.payout}%, below your ${S.settings.minPayout}%. ${S.better ? 'Higher now' : 'Open the asset list and AERA will show the best one'}${S.better ? `: <b>${esc(S.better.name)}</b> ${S.better.pay}%` : '.'}</div>`;
+    return `<div class="warn">Payout is ${S.live.payout}%, below your ${S.settings.minPayout}%. ${S.better ? 'Higher now' : 'Open the asset list and AERA will show the best one'}${S.better ? `: <b>${esc(S.better.name)}</b> ${S.better.pay}%` : '.'}</div>`;
   }
 
   function setupWarn(S) {
@@ -616,7 +618,7 @@
     const d = S.check;
     const line = (ok, label, val) => `<div class="${ok ? 'ok' : 'no'}">${ok ? '\u2713' : '\u2717'} ${label}${val != null ? ': ' + esc(val) : ''}</div>`;
     const L = S.lic || { ok: false };
-    const sec = (title, inner) => `<div class="body"><div class="subh"><button class="back" data-act="subBack" aria-label="Back">\u2039</button>${title}</div>${inner}</div>`;
+    const sec = (title, inner) => `<div class="body"><div class="subh"><button class="back" data-act="subBack" aria-label="Back">${BACK}</button>${title}</div>${inner}</div>`;
     if (sub === 'license') return sec('License', `${licBlock(S, 'License key')}`);
     if (sub === 'prefs') return sec('Look and sound', `<div class="lbl">Celebration</div>
       <div class="seg"><button class="sec ${s.celebration === 'sparkles' ? 'on' : ''}" data-act="celeb" data-v="sparkles">Ring</button><button class="sec ${s.celebration === 'retro' ? 'on' : ''}" data-act="celeb" data-v="retro">Retro Future</button><button class="sec ${s.celebration === 'off' ? 'on' : ''}" data-act="celeb" data-v="off">Off</button></div>
@@ -648,11 +650,11 @@
       <div><div class="row"><label>Expiry fallback (s)</label>${inp('expirySec', 'number', 'min="5" step="1"')}</div>
       <div class="row"><label>Loss detect delay (ms)<small>used until the first payout; then it follows the site</small></label>${inp('lossGraceMs', 'number', 'min="0" max="5000" step="100"')}</div>
       <div class="row"><label>Stake entry<small>Keypad = tap the on-screen digits (mobile site)</small></label><select data-set="amountMode"><option value="auto" ${s.amountMode === 'auto' || !s.amountMode ? 'selected' : ''}>Auto</option><option value="type" ${s.amountMode === 'type' ? 'selected' : ''}>Typing</option><option value="keypad" ${s.amountMode === 'keypad' ? 'selected' : ''}>On-screen keypad</option></select></div></div>` : ''}`);
-    return `<div class="body" style="gap:0"><div class="subh"><button class="back" data-act="tab" data-tab="trade" aria-label="Back">\u2039</button>Settings</div>
-      <button class="nav" data-act="sub" data-sub="license"><span>License<small>${L.ok ? (L.trial ? 'Free trial' : 'Active') : 'Not activated'}</small></span><i>\u203A</i></button>
-      <button class="nav" data-act="sub" data-sub="prefs"><span>Look and sound</span><i>\u203A</i></button>
-      <button class="nav" data-act="sub" data-sub="plan"><span>Trading plan</span><i>\u203A</i></button>
-      <button class="nav" data-act="sub" data-sub="page"><span>Page setup</span><i>\u203A</i></button>
+    return `<div class="body" style="gap:0"><div class="subh"><button class="back" data-act="tab" data-tab="trade" aria-label="Back">${BACK}</button>Settings</div>
+      <button class="nav" data-act="sub" data-sub="license"><span>License<small>${L.ok ? (L.trial ? 'Free trial' : 'Active') : 'Not activated'}</small></span>${NEXT}</button>
+      <button class="nav" data-act="sub" data-sub="prefs"><span>Look and sound</span>${NEXT}</button>
+      <button class="nav" data-act="sub" data-sub="plan"><span>Trading plan</span>${NEXT}</button>
+      <button class="nav" data-act="sub" data-sub="page"><span>Page setup</span>${NEXT}</button>
       <button class="lnk" style="align-self:center;margin-top:14px" data-act="reset">Reset all data</button>
       </div>`;
   }

@@ -41,7 +41,7 @@
     if (stg.open && prac.act(a, d)) return;
     if (!touched && a === 'trade' && S.pending) return;      // the panel was showing itself a trade: it ends first
     touched = true;
-    if (a === 'trade') { const v = live.look(); if (!S.pending && v.active && v.stake) { live.host.className = ''; say(''); count('demo'); live.open(stg.open ? 5 : 3); if (stg.open) { S.pending.side = d.side; chart.open(d.side, 5, usd(S.pending.stake)); snd.play('open'); } } }
+    if (a === 'trade') { const v = live.look(); if (!S.pending && v.active && v.stake) { live.host.className = ''; say(''); count('demo'); live.open(stg.open ? 5 : 3); if (stg.open) { S.pending.side = d.side; chart.open(d.side, 5, usd(S.pending.stake)); } } }
     else if (a === 'start' || a === 'end') { fin(''); chart.reset(); live.start(); }
     else if (a === 'log') S.logOpen = !S.logOpen;
     else if (a === 'details') S.detailsOpen = !S.detailsOpen;
@@ -49,7 +49,7 @@
   }, (k, v) => { if (stg.open) prac.set(k, v); });
 
   live.S.live.account = 'DEMO'; live.S.settings.targetMode = 'auto'; live.S.settings.targetValue = 50;      // half of an invented $1000
-  const prac = AeraPractice(live, PAY, { snd, store, clear() { fin(''); chart.reset(); live.host.className = ''; }, balance: bal, top() { stg.scrollTo({ top: 0, behavior: 'smooth' }); } });
+  const prac = AeraPractice(live, PAY, { snd, chart, store, clear() { fin(''); chart.reset(); live.host.className = ''; }, balance: bal, top() { stg.scrollTo({ top: 0, behavior: 'smooth' }); } });
   live.start(); live.add(false); live.add(true);
 
   /* first screen: the ring around the panel answers the cursor, the main button and every closed trade */
@@ -99,13 +99,13 @@
   const fly = (el, from, ms) => { const to = el.getBoundingClientRect(); if (!to.width || !from.width) return; el.animate([{ transformOrigin: '0 0', transform: `translate(${from.left - to.left}px,${from.top - to.top}px) scale(${from.width / to.width})` }, { transformOrigin: '0 0', transform: 'none' }], { duration: ms, easing: 'cubic-bezier(.2,.9,.25,1)' }); };
   function rise() {
     const from = box.getBoundingClientRect(); prac.enter(); bal(); size(); $('duo').classList.add('been'); document.documentElement.classList.add('play-on');
-    seat.append(box, $('fin')); $('cex').append($('ex')); stg.showModal(); stg.focus({ preventScroll: true }); stg.scrollTop = 0; chart.show(true); fly(seat, from, 850); snd.whoosh();
+    seat.append(box, $('fin')); $('cex').append($('ex')); stg.showModal(); stg.focus({ preventScroll: true }); stg.scrollTop = 0; chart.show(true); fly(seat, from, 850);
   }
   stg.addEventListener('close', () => {
     const from = seatRect; seatRect = null; stg.classList.remove('bye'); chart.show(false); prac.leave(); document.documentElement.classList.remove('play-on'); $('duo').append(box); $('duo').after($('ex'), $('fin')); say(''); live.host.className = $('fin').hidden ? '' : 'done'; live.draw(); go();
     if (from) fly(box, from, 700);
   });
-  let seatRect = null; const leave = () => { if (stg.classList.contains('bye')) return; stg.classList.add('bye'); snd.whoosh(true); setTimeout(() => { if (stg.open) { seatRect = box.getBoundingClientRect(); stg.close(); } }, 240); };
+  let seatRect = null; const leave = () => { if (stg.classList.contains('bye')) return; stg.classList.add('bye'); setTimeout(() => { if (stg.open) { seatRect = box.getBoundingClientRect(); stg.close(); } }, 240); };
   $('stx').addEventListener('click', leave); stg.addEventListener('cancel', (e) => { e.preventDefault(); leave(); });
   /* a click past the chart and the panel closes too; a press that began in a field, or on the scrollbar, does not count */
   let past = false; stg.addEventListener('pointerdown', (e) => { past = e.target === stg && e.clientX < stg.clientWidth; }); stg.addEventListener('click', (e) => { if (past && e.target === stg) leave(); past = false; });
@@ -154,9 +154,17 @@
 
   /* sections come up when they are reached; whatever is already on screen is left alone */
   if (motion) {
-    const io = new IntersectionObserver((l) => { for (const e of l) if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }, { threshold: 0.08 });
-    document.querySelectorAll('main .sec h2,.calc>div,.price,.inst>*,.faq details,.final h2,.final p').forEach((el) => { if (el.getBoundingClientRect().top < innerHeight) return; const i = [...el.parentNode.children].indexOf(el); if (el.matches('.price,details')) el.style.setProperty('--dl', i * 0.09 + 's'); el.classList.add('rv'); io.observe(el); });
+    const io = new IntersectionObserver((l) => { for (const e of l) if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }, { rootMargin: '0px 0px -7% 0px' });
+    document.querySelectorAll('main .sec h2,.rng,.plans,.out,.price,.inst li,.warnb,.faq details,.final h2').forEach((el) => { if (el.getBoundingClientRect().top < innerHeight) return; const i = [...el.parentNode.children].indexOf(el); if (el.matches('.price,details,li')) el.style.setProperty('--dl', i * 0.05 + 's'); el.classList.add('rv'); io.observe(el); });
   }
+
+  /* the menu shows where you are: one line slides from item to item */
+  (() => {
+    const bar = document.querySelector('.nav nav'), links = [...bar.querySelectorAll('a')], mk = document.createElement('i'); mk.className = 'mk'; bar.append(mk); let cur = null;
+    const put = (a) => { if (a === cur) return; const first = !cur; cur = a; links.forEach((l) => (l === a ? l.setAttribute('aria-current', 'true') : l.removeAttribute('aria-current'))); mk.style.opacity = a ? 1 : 0; if (!a) return; if (first) mk.style.transition = 'opacity .25s'; mk.style.transform = `translateX(${a.offsetLeft}px) scaleX(${a.offsetWidth / 100})`; if (first) { mk.offsetWidth; mk.style.transition = ''; } };
+    const at = () => { const y = innerHeight * 0.4; let a = null; for (const l of links) if (document.querySelector(l.hash).getBoundingClientRect().top < y) a = l; if (document.querySelector('.final').getBoundingClientRect().top < y) a = null; put(a); };
+    let q = 0; addEventListener('scroll', () => { if (!q) q = requestAnimationFrame(() => { q = 0; at(); }); }, { passive: true }); addEventListener('resize', () => { const c = cur; cur = null; put(c); }); at();
+  })();
 
   /* calculator: the same formulas the extension uses */
   let plan = [2, 9], shownGoal = 0, tw = 0, lost = null;

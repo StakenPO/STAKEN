@@ -15,7 +15,8 @@
       open(side, sec, stake) { trade = { side, stake, at: p, t0: Date.now(), ms: sec * 1000 }; done = null; },
       /* result by the price on the screen; an exact tie waits for the next move */
       close() { if (!trade) return null; let n = 0; while (p === trade.at && n++ < 50) move(); const win = trade.side === 'buy' ? p > trade.at : p < trade.at; ps = p; burst = { t: performance.now(), win }; done = { win, at: trade.at, till: Date.now() + 1800, side: trade.side, ms: trade.ms, t1: Date.now(), label: '' }; trade = null; return win; },
-      label(t) { if (done) done.label = t; }, reset() { trade = done = null; }, busy: () => !!trade, price: () => p,
+      label(t) { if (done) done.label = t; }, reset() { trade = done = null; }, busy: () => !!trade, price: () => p, move: () => (trade ? (p - trade.at) * 40000 : 0),      // semitones for the sound of the chart
+     
       show(v) { on = v; if (v && !raf) { last = last0 = 0; ps = p; raf = requestAnimationFrame(frame); } },
     };
     function pill(x, y, text, bg, fg) { c.font = '600 14px Onest,sans-serif'; const w = c.measureText(text).width + 20; x = Math.max(8, Math.min(x, cv.clientWidth - w - 8)); c.fillStyle = bg; c.beginPath(); c.roundRect(x, y - 14, w, 28, 9); c.fill(); c.fillStyle = fg; c.fillText(text, x + 10, y + 5); }

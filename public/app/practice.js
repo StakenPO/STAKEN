@@ -46,7 +46,7 @@
     }
     function guide() {
       const c = $('coach'), t = words(); if (t !== shown) { const first = shown === null; shown = t; $('ex').textContent = t; if (!first && t) $('ex').animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.85,.25,1)' }); }
-      const p = S.pending, left = p ? Math.ceil((p.openedAt + p.expiry * 1000 - Date.now()) / 1000) : 0; if (left !== sec) { if (left > 0 && left <= 3 && sec > left) snd.play('tick'); sec = left; }
+      const p = S.pending, n = p && p.side ? Math.floor((Date.now() - p.openedAt) / 420) : 0; if (n !== sec) { if (n > 0) snd.price(hooks.chart.move()); sec = n; }
       const k = step + '|' + kind + '|' + !!S.pending; if (c.dataset.k === k) return; c.dataset.k = k;
       $('sc').dataset.step = step; for (const b of $('stp').querySelectorAll('button')) { const n = +b.dataset.s; b.className = n === step ? 'on' : n < step ? 'ok' : ''; b.disabled = !!S.pending || (n === 2 && step < 2); if (n === step) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); }
       for (const [e, n] of [[$('cb0'), 0], [$('cb1'), 1]]) { const was = e.hidden; e.hidden = step !== n; if (was && !e.hidden) [...e.children].forEach((x, i) => x.animate([{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 380, delay: i * 45, easing: 'cubic-bezier(.2,.85,.25,1)', fill: 'backwards' })); }
@@ -65,18 +65,17 @@
     function begin() {
       if (S.pending) return; derive(); if (S.dayBlocked) return plan(1); archive();
       if (!S.series) S.series = { startedAt: Date.now(), startBalance: S.live.balance };
-      S.session = Object.assign(E.newSession(st(), S.live.balance, Date.now(), pay), { startedAt: Date.now() }); S.report = null; S.tab = 'trade'; S.logOpen = S.presetsOpen = false; step = 2; help = ''; want = null; hooks.clear(); live.host.className = 'call'; refresh(); hooks.top(); snd.play('start');
+      S.session = Object.assign(E.newSession(st(), S.live.balance, Date.now(), pay), { startedAt: Date.now() }); S.report = null; S.tab = 'trade'; S.logOpen = S.presetsOpen = false; step = 2; help = ''; want = null; hooks.clear(); live.host.className = 'call'; refresh(); hooks.top();
     }
     function balance(n) { if (!(n >= 1)) return; S.live.balance = day0 = sum(Math.min(n, 1e6)); S.series = S.report = null; if (kind) fit(kind); mark(); refresh(); hooks.balance(); }
 
     /* sound: on by default, the choice is remembered */
     if (hooks.store('aera_mute') === '1') st().sound = home.sound = 'off';
-    const mute = () => { const on = st().sound !== 'off'; $('snd').setAttribute('aria-pressed', on); }, sound = (on) => { st().sound = home.sound = on ? 'on' : 'off'; if (mine) mine.sound = home.sound; hooks.store('aera_mute', on ? '0' : '1'); mute(); if (on) snd.play('on'); refresh(); };
+    const mute = () => { const on = st().sound !== 'off'; $('snd').setAttribute('aria-pressed', on); }, sound = (on) => { st().sound = home.sound = on ? 'on' : 'off'; if (mine) mine.sound = home.sound; hooks.store('aera_mute', on ? '0' : '1'); mute(); if (on) snd.play('win'); refresh(); };
     $('snd').addEventListener('click', () => sound(st().sound === 'off')); mute();
-    $('coach').addEventListener('click', (e) => { if (e.isTrusted && e.target.closest('button') && !e.target.closest('#cgo')) snd.play('tap'); });
 
     const api = {
-      tap(a, d, on) { if (a === 'toggle' && d.key !== 'sounds') snd.play(on ? 'off' : 'on'); else if (!['trade', 'start', 'end', 'toggle'].includes(a)) snd.play('tap'); },
+      tap() { snd.unlock(); },
       begin,
       /* the panel skips a redraw while a button is held down, so it is drawn again on every tick, as in the extension */
       tick() { derive(); live.draw(); fold(); guide(); },

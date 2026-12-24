@@ -130,7 +130,7 @@
       const s = model.number, m = s.match(/^([+\u2212]?)(\$)(.*)$/) || [0, '', '', s], max = lerp(202, 172, v.ring), K = 0.52;
       const width = (px) => { let w = 0; g.font = font(500, px); w += g.measureText(m[1]).width + g.measureText(m[3]).width - px * 0.035 * m[3].length; g.font = font(500, px * K); return w + g.measureText(m[2]).width - px * 0.02; };
       let px = 66; const w0 = width(px); if (w0 > max) px *= max / w0;
-      const y = cy() - lerp(5, 7, v.ring) + (1 - v.num) * 7, tone = model.tone === 'g' ? WIN : model.tone === 'r' ? LOSS : MOON;
+      const y = cy() - lerp(13, 15, v.ring) + (1 - v.num) * 7, tone = model.tone === 'g' ? WIN : model.tone === 'r' ? LOSS : MOON;
       let x = CX - width(px) / 2;
       g.textAlign = 'left'; g.textBaseline = 'alphabetic';
       const by = y + px * 0.355;

@@ -11,7 +11,7 @@ async function copy(x,msg){let ok=true;try{await navigator.clipboard.writeText(x
 function ask(t,p,{yes='Да',val,num,red}={}){return new Promise(r=>{const d=$('dlg'),i=$('di');$('dt').textContent=t;$('dp').textContent=p||'';$('dy').textContent=yes;$('dy').style.background=red?'var(--loss)':'';i.hidden=val===undefined;i.value=val??'';i.type=num?'number':'text';i.required=!!num;i.min=0;i.max=3650;d.returnValue='no';d.onclose=()=>r(d.returnValue==='yes'?(val===undefined?true:i.value):null);d.showModal();if(val!==undefined)i.select()})}
 $('di').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('dy').click()}});
 const letter=k=>`Ваш ключ AERA: ${k}\n\n1. Скачайте расширение: ${location.origin}/staken-extension.zip\n2. Распакуйте и установите по файлу INSTALL_RU.txt\n3. Откройте Pocket Option и вставьте ключ в панель AERA\n\nКлюч работает на одном устройстве. Вопросы: @AERA_m`;
-const table=(el,h,rows,none)=>{$(el).innerHTML=rows.length?'<thead><tr>'+h.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody>':`<tbody><tr><td class="empty" style="text-align:left">${none}</td></tr></tbody>`};
+const table=(el,h,rows,none)=>{$(el).innerHTML=rows.length?'<thead><tr>'+h.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map((c,i)=>'<td data-h="'+String(h[i]||'').replace(/<[^>]*>/g,'')+'">'+c+'</td>').join('')+'</tr>').join('')+'</tbody>':`<tbody><tr><td class="empty" style="text-align:left">${none}</td></tr></tbody>`};
 function pager(n,m){const v=V[n];$('g'+n).innerHTML=m>LIM?`<span>${v.off+1}–${Math.min(v.off+LIM,m)} из ${m}</span><button class="b s" data-pg="-1" ${v.off?'':'disabled'}>Назад</button><button class="b s" data-pg="1" ${v.off+LIM<m?'':'disabled'}>Дальше</button>`:`<span>Всего: ${m}</span>`;$('g'+n).onclick=e=>{const b=e.target.closest('[data-pg]');if(b){v.off=Math.max(0,v.off+LIM*b.dataset.pg);show()}}}
 
 async function home(){const d=O,f=d.funnel,s=d.stats,tr=d.trial,h=d.site;
@@ -82,7 +82,7 @@ $('sst').onclick=e=>{const b=e.target.closest('button');if(b){sdays=b.dataset.s;
 $('tsrc').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const r=sitems[b.dataset.l??b.dataset.d];if(b.dataset.l)return copy(link(r.src),'Ссылка скопирована');if(await ask('Убрать источник?','Ссылка продолжит работать, статистика сохранится.',{yes:'Убрать'}))run('sources/delete',{src:r.src},'Убрано').then(sources)};
 
 function show(){return cur==='src'?sources():cur==='home'?home():cur==='pool'?pool():list(cur)}
-function open_(t){cur=t;for(const b of $('tabs').children)b.classList.toggle('on',b.dataset.t===t);for(const s of $('app').children)s.hidden=s.id!=='p-'+t;return show()}
+function open_(t){cur=t;for(const b of $('tabs').children){b.classList.toggle('on',b.dataset.t===t);if(b.dataset.t===t)b.parentNode.scrollTo({left:b.offsetLeft-b.parentNode.offsetLeft-60,behavior:'smooth'})}for(const s of $('app').children)s.hidden=s.id!=='p-'+t;return show()}
 async function load(){const d=await api('overview');if(d._s!==200){$('app').hidden=$('nav').hidden=true;$('login').hidden=false;$('lerr').textContent=d._s===401?'Неверный токен':d._s===429?'Слишком много неверных попыток. Подождите 15 минут.':'Ошибка: '+(d.error||d._s);return false}
   O=d;sessionStorage.setItem('adm',T);$('login').hidden=true;$('app').hidden=$('nav').hidden=false;await open_(cur);return true}
 $('tabs').onclick=e=>{const b=e.target.closest('button');if(b)open_(b.dataset.t)};

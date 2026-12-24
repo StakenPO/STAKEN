@@ -12,7 +12,7 @@
 
 <style>
 .st{max-width:680px;margin:0 auto;text-align:left}
-.step2{display:flex;gap:16px;align-items:flex-start;background:#101427;border:1px solid transparent;border-radius:18px;padding:20px 22px;margin-bottom:12px}
+.step2{transition:background-color .35s,border-color .35s;display:flex;gap:16px;align-items:flex-start;background:#101427;border:1px solid transparent;border-radius:18px;padding:20px 22px;margin-bottom:12px}
 .step2>div:last-child{flex:1;min-width:0}
 .step2 .c{flex:none;width:34px;height:34px;border-radius:50%;border:2px solid var(--line2);display:grid;place-items:center;font:600 14px var(--body);color:var(--dim)}
 .step2 h3{font-size:17px;margin-bottom:3px}.step2 p{color:var(--mut);font-size:14.5px}
@@ -24,12 +24,13 @@
 .uidform input:focus{outline:2px solid var(--g);outline-offset:1px}
 .uidform .btn{min-height:48px;padding:0 22px}
 .err{color:var(--red);font-size:14px;margin-top:10px;min-height:0}
-.hint{color:var(--dim);font-size:13px;margin-top:10px}
+.hint{color:var(--mut);font-size:13px;margin-top:10px}
 .linkbtn{background:none;border:0;color:var(--g);cursor:pointer;font:600 13px var(--body);padding:0;margin-top:8px;text-decoration:underline}
+.keybox:not(.hide){animation:kin .7s var(--out)}@keyframes kin{from{opacity:0;transform:translateY(24px) scale(.98)}}.step2 .c{transition:background-color .35s,border-color .35s,color .35s}.linkbtn{min-height:32px}
 .keybox{margin-top:18px;background:linear-gradient(180deg,#2B3872,var(--surf));border-radius:24px;padding:26px;text-align:center}
 .keybox code{display:block;font:600 clamp(16px,3.4vw,22px) ui-monospace,Menlo,Consolas,monospace;word-break:break-all;margin:12px 0 18px;color:var(--g2)}
 .acts{display:flex;gap:12px;flex-wrap:wrap;margin-top:22px}
-.note{margin-top:22px;color:var(--dim);font-size:13.5px}
+.note{margin-top:22px;color:var(--mut);font-size:13.5px}
 .hide{display:none}
 .center{text-align:center}.center h2,.center .sub{margin-inline:auto}.center .sub{margin-bottom:44px}.step2 h3{font-weight:600}
 </style>
@@ -38,10 +39,9 @@
 <header class="nav"><div class="w">
   <a class="logo" href="/" aria-label="AERA"><svg viewBox="0 0 24 20" fill="none" aria-hidden="true"><ellipse cx="12" cy="10" rx="10" ry="5.6" transform="rotate(-20 12 10)" stroke="currentColor" stroke-width="2"/><circle cx="7.6" cy="15.2" r="4" fill="#9DB2FF" stroke="#121733" stroke-width="1.6"/></svg>AERA</a>
   <div class="lng" role="group" aria-label="Язык"><button type="button" data-l="ru">RU</button><button type="button" data-l="en">EN</button></div>
-  <a class="btn gh" href="/#pricing">← На сайт</a>
+  <a class="btn gh" href="/#pricing">На сайт</a>
 </div></header>
 <section class="sec" style="padding-top:64px"><div class="w center">
-  <span class="tag">Доступ</span>
   <h2 class="d">Получите ключ за 4 шага</h2>
   <p class="sub">Страница обновляется сама. Можно закрыть и вернуться позже в этом же браузере.</p>
   <div class="st">

@@ -148,7 +148,7 @@
   add(/^Wins: (\d+) of (\d+)$/, (m) => 'Победы: ' + m[1] + ' из ' + m[2]);
   add(/^Trades: (\d+)$/, (m) => 'Сделок: ' + m[1]);
   add(/^Sessions won: (\d+) of (\d+)$/, (m) => 'Удачных сессий: ' + m[1] + ' из ' + m[2]);
-  add(/^⚠ Payout is (\d+)%, below your (\d+)%\. Higher now:$/, (m) => '⚠ Выплата ' + m[1] + '%, а нужно от ' + m[2] + '%. Сейчас выше:');
+  add(/^Payout is (\d+)%, below your (\d+)%\. Higher now:$/, (m) => 'Выплата ' + m[1] + '%, а нужно от ' + m[2] + '%. Сейчас выше:');
   add(/^Session result: (.+)$/, (m) => 'Итог сессии: ' + m[1]);
   add(/^Activated: \+(\d+) days\.$/, (m) => 'Активировано: +' + m[1] + ' ' + plRu(+m[1], 'день', 'дня', 'дней') + '.');
   add(/^(\d+)d (\d+)h left$/, (m) => 'Осталось ' + m[1] + ' д ' + m[2] + ' ч');
@@ -159,7 +159,7 @@
   add(/^from Pocket Option$/, () => 'с Pocket Option');
   add(/^from page$/, () => 'со страницы');
   add(/^(\$[\d,.]+) or more is needed for this plan\.$/, (m) => 'Для этого плана нужно от ' + m[1]);
-  add(/^⚠ Payout is (\d+)%, below your (\d+)%\. Open the asset list and AERA will show the best one\.$/, (m) => '⚠ Выплата ' + m[1] + '%, а нужно от ' + m[2] + '%. Откройте список активов, и AERA покажет лучший.');
+  add(/^Payout is (\d+)%, below your (\d+)%\. Open the asset list and AERA will show the best one\.$/, (m) => 'Выплата ' + m[1] + '%, а нужно от ' + m[2] + '%. Откройте список активов, и AERA покажет лучший.');
   add(/^The panel cannot find on this page: (.+)\.$/, (m) => 'Панель не находит на странице: ' + m[1].split(', ').map(t).join(', ') + '.');
   add(/^plan (\$[\d,.]+) → site minimum (\$[\d,.]+)$/, (m) => 'план ' + m[1] + ' → минимум ' + m[2]);
   add(/^plan (\$[\d,.]+) → all that is left$/, (m) => 'план ' + m[1] + ' → весь остаток');
