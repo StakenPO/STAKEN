@@ -60,7 +60,7 @@
     raf = 0; const k = 1 - Math.pow(0.002, Math.min(50, t - (last || t)) / 1000); last = t;
     gx += (hx - gx) * k; gy += (hy - gy) * k; glow.style.transform = `translate(${gx.toFixed(1)}px,${gy.toFixed(1)}px)`;
     ring.draw(t, motion);
-    if (visible && motion && !document.hidden && !stg.open) raf = requestAnimationFrame(frame);
+    if (visible && motion && !document.hidden && !playing()) raf = requestAnimationFrame(frame);
   }
   const go = () => { if (!raf) { last = 0; raf = requestAnimationFrame(frame); } };
   const wake = () => { live.calm(!(motion && visible)); live.draw(); go(); };
@@ -98,7 +98,7 @@
     seat.style.setProperty('--z', Math.max(5, Math.floor(z * st + 0.001)) / st); stg.style.setProperty('--sc', sc + 'px');
   }
   const EASE = 'cubic-bezier(.32,.72,0,1)', move = (r, to) => `translate(${r.left - to.left}px,${r.top - to.top}px) scale(${r.width / to.width})`;
-  let place = null, trip = null, gap = null;
+  let place = null, trip = null, gap = null, veil = null;
   function rise() {
     if (stg.open) return; const from = box.getBoundingClientRect(); place = { top: box.offsetTop, width: from.width }; const play = $('duo').parentNode, root = document.documentElement; play.style.minHeight = play.offsetHeight + 'px'; root.style.paddingRight = innerWidth - root.clientWidth + 'px';      // the page under the window must not move
     prac.enter(); bal(); size(); $('duo').classList.add('been'); document.documentElement.classList.add('play-on');
@@ -112,14 +112,16 @@
     seat.getAnimations().forEach((a) => a.finish()); const r = seat.getBoundingClientRect(), d = $('duo').getBoundingClientRect();
     gap = document.createElement('div'); gap.style.cssText = `width:${r.width}px;height:${r.height}px`; seat.before(gap); seat.style.position = 'fixed'; seat.style.left = r.left + 'px'; seat.style.top = r.top + 'px'; seat.style.width = r.width + 'px';
     stg.classList.add('bye'); prac.leave(); say(''); live.host.className = $('fin').hidden ? '' : 'done'; live.draw();
+    /* the ring turns again from the first moment; its front half is lifted above the window, so the panel lands inside it */
+    veil = document.createElement('div'); veil.style.cssText = `position:fixed;z-index:3;pointer-events:none;left:${d.left}px;top:${d.top}px;width:${d.width}px;height:${d.height}px`; veil.append(document.querySelector('.rg.front')); stg.append(veil); veil.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 450, easing: 'ease' }); go();
     const to = { left: d.left + d.width / 2 - place.width / 2, top: d.top + place.top, width: place.width };
     trip = seat.animate([{ transform: 'none' }, { transform: move(to, r) }], { duration: 650, easing: EASE, fill: 'forwards' }); const mine = trip, end = () => { if (trip === mine && stg.open) { stg.close(); land(); } }; trip.onfinish = end; setTimeout(end, 900);
   }
   function drop() { if (!stg.open) return; if (playing()) { stg.classList.add('bye'); prac.leave(); say(''); live.host.className = $('fin').hidden ? '' : 'done'; } stg.close(); land(); }      // at once, when a link leads elsewhere
   function land() {      // in the same frame as the window closes
     const play = $('duo').parentNode; play.style.minHeight = ''; document.documentElement.style.paddingRight = '';
-    chart.show(false); $('duo').append(box); $('duo').after($('ex'), $('fin')); if (trip) trip.cancel(); if (gap) gap.remove(); trip = gap = null; for (const k of ['position', 'left', 'top', 'width']) seat.style[k] = '';
-    stg.classList.remove('bye'); document.documentElement.classList.remove('play-on'); live.draw(); go();
+    chart.show(false); document.documentElement.classList.remove('play-on'); $('duo').append(box); if (veil) { $('duo').append(veil.firstChild); veil.remove(); veil = null; } $('duo').after($('ex'), $('fin')); if (trip) trip.cancel(); if (gap) gap.remove(); trip = gap = null; for (const k of ['position', 'left', 'top', 'width']) seat.style[k] = '';
+    stg.classList.remove('bye'); live.draw(); go();
   }
   $('stx').addEventListener('click', leave); stg.addEventListener('cancel', (e) => { e.preventDefault(); leave(); });
   /* a click past the chart and the panel closes too; a press that began in a field, or on the scrollbar, does not count */
