@@ -107,6 +107,8 @@
   });
   let seatRect = null; const leave = () => { if (stg.classList.contains('bye')) return; stg.classList.add('bye'); snd.whoosh(true); setTimeout(() => { if (stg.open) { seatRect = box.getBoundingClientRect(); stg.close(); } }, 240); };
   $('stx').addEventListener('click', leave); stg.addEventListener('cancel', (e) => { e.preventDefault(); leave(); });
+  /* a click past the chart and the panel closes too; a press that began in a field, or on the scrollbar, does not count */
+  let past = false; stg.addEventListener('pointerdown', (e) => { past = e.target === stg && e.clientX < stg.clientWidth; }); stg.addEventListener('click', (e) => { if (past && e.target === stg) leave(); past = false; });
   addEventListener('resize', () => { if (stg.open) size(); });
   $('demo').addEventListener('click', tryHere); $('again').addEventListener('click', tryHere);
   const mouse = matchMedia('(hover:hover) and (pointer:fine)').matches;
