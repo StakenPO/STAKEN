@@ -1,7 +1,7 @@
 /* AERA – panel UI (Shadow DOM so the site's CSS can't touch it). */
 (function (root) {
   'use strict';
-  const VERSION = '1.9.1';
+  const VERSION = '1.9.2';
   const BRAND = 'AERA';
   let sub = null, adj = false;      // open settings page; plan controls open
 
